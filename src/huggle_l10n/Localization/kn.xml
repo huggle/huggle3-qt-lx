@@ -2,6 +2,7 @@
 <!-- Authors:
 * AVSmalnad77
 * Nayvik
+* Srf123
 * VASANTH S.N.
 * ಮಲ್ನಾಡಾಚ್ ಕೊಂಕ್ಣೊ
 -->
@@ -100,6 +101,7 @@
   <string name="main-history">ಇತಿಹಾಸ</string>
   <string name="main-system-messages">ಎಲ್ಲಾ ಸಂದೇಶಗಳನ್ನು ತೋರಿಸಿ</string>
   <string name="main-system-statistics">ಅಂಕಿ ಅಂಶಗಳು....</string>
+  <string name="main-system-options">ಆಯ್ಕೆಗಳು...</string>
   <string name="main-system-logout">ನಿರ್ಗಮಿಸು</string>
   <string name="main-system-change-provider-irc">ಐ ಆರ್ ಸಿ</string>
   <string name="main-system-change-provider-wiki">ವಿಕಿ</string>
@@ -119,7 +121,8 @@
   <string name="main-page-tag">ಅಂಕಿತ</string>
   <string name="main-page-watch">ವೀಕ್ಷಿಸಿ</string>
   <string name="main-page-unwatch">ವೀಕ್ಷಣಾ ಪಟ್ಟಿಯಿಂದ ತೆಗೆ</string>
-  <string name="main-page-protect">ಯೋಜನೆ</string>
+  <string name="main-page-move">ಸ್ಥಳಾಂತರಿಸಿ...</string>
+  <string name="main-page-protect">ಸಂರಕ್ಷಿಸು</string>
   <string name="main-page-delete">ಅಳಿಸು</string>
   <string name="main-page-load">ತುಂಬಿಸು</string>
   <string name="main-user-talk">ಚರ್ಚೆ ಪುಟವನ್ನು ವೀಕ್ಷಿಸಿ</string>
@@ -131,6 +134,7 @@
   <string name="main-help-about">ಹಗ್ಗಲ್ ಕುರಿತು...</string>
   <string name="main-help-introduction">ಪರಿಚಯ</string>
   <string name="main-tip-pagedelete">ಈ ಪುಟವನ್ನು ಅಳಿಸು</string>
+  <string name="message-title">ಸಂದೇಶ $1</string>
   <string name="message-subject">ವಿಷಯ:</string>
   <string name="message-message">ಸಂದೇಶ:</string>
   <string name="message-summary">ಸಾರಾಂಶ:</string>
@@ -139,7 +143,7 @@
   <string name="queue-namespaces">ನಾಮವರ್ಗಗಳು:</string>
   <string name="queue-filternewpage">ಹೊಸ ಪುಟ</string>
   <string name="queue-filteranonymous">ಅನಾಮಧೇಯ ಬಳಕೆದಾರ</string>
-  <string name="queue-filternotifications">ಅಧಿಸೂಚನೆ</string>
+  <string name="queue-filternotifications">ಸೂಚನೆ</string>
   <string name="queue-filterwarnings">ಎಚ್ಚರಿಕೆ</string>
   <string name="queue-filterbot">ಬಾಟ್ ಸಂಪಾದನೆ</string>
   <string name="queue-filterme">ನನ್ನ ಸಂಪಾದನೆ</string>
@@ -152,6 +156,7 @@
   <string name="update-title">ಹೊಸ ಆವೃತ್ತಿ ಲಭ್ಯವಿದೆ</string>
   <string name="shortcut-my-talk">ನನ್ನ ಚರ್ಚೆ ಪುಟ</string>
   <string name="warning-levelauto">ಸ್ವಯಂಚಾಲಿತ</string>
+  <string name="warning-submit">ಕಳುಹಿಸಿ</string>
   <string name="newtab-title">ಇದೊಂದು ಹೊಸ ಟ್ಯಾಬ್!</string>
   <string name="wait">ದಯವಿಟ್ಟು ನಿರೀಕ್ಷಿಸಿ...</string>
   <string name="preferences-watchlist-watch">ವೀಕ್ಷಣಾಪಟ್ಟಿಗೆ ಸೇರಿಸು</string>
