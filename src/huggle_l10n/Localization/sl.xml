@@ -51,11 +51,13 @@
   <string name="block-title">Blokiraj $1</string>
   <string name="block-reason">Razlog:</string>
   <string name="block-duration">Trajanje:</string>
+  <string name="block-autoblock">Omogoči samodejna blokiranja</string>
   <string name="block-usertalk">Pogovor</string>
   <string name="block-usercontribs">Prispevki</string>
   <string name="block-blockloglabel">Dnevnik blokiranja:</string>
   <string name="block-warnloglabel">Opozorila:</string>
   <string name="block-rangeblockwarning">Za uporabnika $1 že velja blokiranje razpona $2.\nTo blokiranje bo povozilo učinek blokiranja razpona. Nadaljujem?</string>
+  <string name="block-fail">Ne morem blokirati uporabnika, $1</string>
   <string name="block-type">Blokiraj/odblokiraj</string>
   <string name="config-function">Funkcija</string>
   <string name="config-description">Opis</string>
@@ -75,6 +77,7 @@
   <string name="config-close-without">Zapri brez shranjevanja</string>
   <string name="config-templatetext">Prikaži besedilo</string>
   <string name="config-template">Predloga</string>
+  <string name="config-blockreason">Privzeti razlog za blokiranje</string>
   <string name="config-blocktime">Običajno trajanje blokiranja</string>
   <string name="config-notify-update">Preveri posodobitve</string>
   <string name="custommessage-summary">Povzetek urejanja (samodejno bo vstavljena pripona Huggle)</string>
@@ -84,6 +87,7 @@
   <string name="delete-deletionlog">Dnevnik brisanja:</string>
   <string name="delete-e2">Strani ni mogoče izbrisati</string>
   <string name="exception-details">Podrobnosti izjeme</string>
+  <string name="exception-reason">Razlog: $1</string>
   <string name="exception-system-log">Dnevnik sistema</string>
   <string name="historyform-no-info">Ni podatkov o urejanju</string>
   <string name="historyform-title">Zgodovina</string>
@@ -157,6 +161,7 @@
   <string name="main-savelogtitle">Shranjevanje dnevnika</string>
   <string name="main-advanced">Napredno ...</string>
   <string name="main-tip-pagedelete">Izbriši to stran</string>
+  <string name="main-tip-userblock">Blokiraj tega uporabnika</string>
   <string name="main-statistics-none">nič</string>
   <string name="message-summary">Povzetek:</string>
   <string name="protect-reason">Razlog:</string>
