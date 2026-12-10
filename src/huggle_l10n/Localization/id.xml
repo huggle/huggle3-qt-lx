@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Authors:
+* AF1011
 * Ahdan
 * Andikbuyung
 * Arief
@@ -108,6 +109,7 @@
   <string name="config-function">Fungsi</string>
   <string name="config-description">Deskripsi</string>
   <string name="config-shortcut">Jalan pintas</string>
+  <string name="preferences-shortcuts-search">Cari pintasan...</string>
   <string name="config-queue-filter-ignore">Abaikan (tidak masalah)</string>
   <string name="config-queue-filter-exclude">Kecuali (tidak harus)</string>
   <string name="config-queue-filter-require">Dibutuhkan (harus)</string>
@@ -175,6 +177,7 @@
   <string name="config-warning-api">Tampilkan peringatan untuk kueri API</string>
   <string name="config-title-diff">Judul halaman di setiap perbedaan (teks besar yang hanya menampilkan judul halaman di atas setiap perbedaan)</string>
   <string name="config-updates">Periksa pembaruan</string>
+  <string name="config-reset-menu">Konfigurasi proyek (daftar jenis peringatan) telah diubah sejak kunjungan terakhir Anda, pintasan untuk menu tarik-turun (batalkan dan peringatkan, dll.) telah diatur ulang.</string>
   <string name="config-beta">Periksa versi beta</string>
   <string name="config-html-messages">HAN dapat merender pesan HTML (CATATAN: ini mungkin berbahaya)</string>
   <string name="config-summary-present">Sorot ringkasan saat ada, bukan saat hilang</string>
@@ -223,13 +226,16 @@
   <string name="delete-deletionlog">Log penghapusan:</string>
   <string name="delete-rem-talk">Hapus halaman pembicaraan terkait</string>
   <string name="delete-notify">Beri tahu pembuat</string>
+  <string name="delete-error-token">Galat: Pengambilan token penghapusan gagal. Alasan yang diberikan adalah: $1</string>
   <string name="delete-token01">Mendapatkan token untuk menghapus $1</string>
+  <string name="delete-token02">Tiada token yang dikembalikan oleh kueri tersebut.</string>
   <string name="delete-e1">Halaman tidak dapat dihapus: $1</string>
   <string name="delete-e2">Tidak dapat menghapusan halaman</string>
   <string name="delete-edsc">Tidak dapat menghapus halaman karena $1</string>
   <string name="delete-failed-no-info">Tidak ada informasi pengguna dalam permintaan (apakah anda pengurus?)</string>
   <string name="extension-kl">Tidak bekerja</string>
   <string name="extension-ok">Memuat tidak bekerja</string>
+  <string name="exception-text-1">Sayangnya, Huggle mengalami gangguan. Mohon kirimkan informasi berikut beserta detail tentang apa yang sedang Anda lakukan untuk</string>
   <string name="exception-details">Rincian pengecualian</string>
   <string name="exception-error-code">Kode kesalahan: $1</string>
   <string name="exception-reason">Alasan: $1</string>
@@ -273,15 +279,33 @@
   <string name="login-progress-user-info">Memeriksa info pengguna untuk $1</string>
   <string name="login-progress-whitelist">Mengambil daftar putih pengguna...</string>
   <string name="login-remember-password">Ingat kata sandi</string>
-  <string name="login-ssl" fuzzy="true">Gunakan HTTPS (memerlukan OpenSSL)</string>
+  <string name="login-ssl">Gunakan HTTPS untuk log masuk (memerlukan OpenSSL)</string>
   <string name="login-fail">Masuk log gagal pada $1</string>
   <string name="login-fail-with-reason">Login gagal (pada $1): $2</string>
   <string name="login-error-admin">Penggunaan Huggle di proyek ini memerlukan akun pengurus.</string>
+  <string name="login-error-age">Penggunaan Huggle dalam proyek ini mengharuskan akun Anda berusia minimal $1 hari.</string>
+  <string name="login-error-alldisabled">Huggle saat ini dinonaktifkan di semua proyek.</string>
   <string name="login-error-approval">Penggunaan Huggle di $1 membutuhkan izin.</string>
   <string name="login-error-cancelled">Telah dibatalkan</string>
+  <string name="login-error-config">Login gagal, tidak dapat mengurai konfigurasi lokal untuk $1: $2</string>
+  <string name="login-error-config-retrieve">Login gagal, tidak dapat mengambil konfigurasi pengguna: $1</string>
+  <string name="login-error-config-query-no-data">Login gagal - kemungkinan masalah koneksi jaringan? Tidak dapat mengunduh konfigurasi global</string>
+  <string name="login-error-count">Penggunaan Huggle pada proyek ini memerlukan setidaknya $1 suntingan.</string>
+  <string name="login-error-disabled">Huggle tidak diaktifkan untuk akun Anda di $1. Periksa halaman konfigurasi pengguna Anda.</string>
+  <string name="login-error-global">Login gagal - kemungkinan masalah koneksi jaringan? Tidak dapat mengunduh atau mengurai halaman konfigurasi global</string>
   <string name="login-error-invalid">Nama pengguna tidak sah</string>
+  <string name="login-error-noconfig">$1 tidak memiliki halaman konfigurasi Huggle</string>
   <string name="login-error-nouser">Pengguna tidak ada</string>
+  <string name="login-error-no-valid-token">Tiada token login yang valid yang dikembalikan oleh situs</string>
   <string name="login-error-password">Kata sandi salah</string>
+  <string name="login-error-projdisabled">Huggle saat ini dinonaktifkan pada $1.</string>
+  <string name="login-error-unknown">Tidak dapat log masuk ke $1.</string>
+  <string name="login-error-version">Versi ini sudah usang. Perbarui ke versi terbaru.</string>
+  <string name="login-error-whitelist">Gagal memuat daftar putih pengguna untuk $1.</string>
+  <string name="login-ro-title">Beralih ke mode baca saja</string>
+  <string name="login-ro-question">Satu atau lebih proyek ($1) tidak mengizinkan Anda masuk dengan izin sunting (alasan: $2). Apakah Anda ingin beralih ke mode baca saja?</string>
+  <string name="login-ro-info">Proyek $1 beralih ke mode baca saja</string>
+  <string name="wikis-db-download-fail">Tidak dapat mengunduh basis data wiki: $1</string>
   <string name="main-menu-provider-stop">Hentikan penyedia</string>
   <string name="main-page">Halaman</string>
   <string name="main-user">Pengguna</string>
@@ -497,4 +521,7 @@
   <string name="main-revert-type-made-by-you">Dibuat oleh Anda</string>
   <string name="main-revert-type-made-on-talk-page">Dibuat pada halaman bicara</string>
   <string name="main-revert-type-made-white-list">Dibuat oleh pengguna yang ada di daftar putih</string>
+  <string name="main-action-unavailable-title">Tindakan tidak tersedia</string>
+  <string name="preferences-unsaved-title">Preferensi</string>
+  <string name="preferences-unsaved-text">Menutup formulir ini dapat menyebabkan hilangnya perubahan yang belum disimpan. Apakah Anda tetap ingin menutupnya?</string>
 </resources>

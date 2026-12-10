@@ -222,6 +222,7 @@
   <string name="queue-listselector">Сьпіс:</string>
   <string name="queue-filtertags">Тэґ</string>
   <string name="update-title">Даступная новая вэрсія</string>
+  <string name="updater-disable-notify">Вымыкнуць абнаўленьні</string>
   <string name="shortcut-history-page">Паказаць гісторыю старонкі, якая зараз бачна ў браўзэры</string>
   <string name="shortcut-speedy-delete">Запыт хуткага выдаленьня паказанай старонкі</string>
   <string name="shortcut-remove-whitelist">Выдаліць з чаргі праўкі, зробленыя карыстачамі белага сьпісу</string>
