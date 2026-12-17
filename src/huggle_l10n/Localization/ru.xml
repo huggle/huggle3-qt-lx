@@ -418,7 +418,7 @@
   <string name="main-revision-rws">Откатить текущую показанную правку, предупредить участника и остаться на странице</string>
   <string name="main-revision-faith">Откатить, предполагая добрые намерения</string>
   <string name="main-revision-revert-only-this">Отменить только эту правку</string>
-  <string name="main-revision-revert-agf">Откатить только эту правку, предполагая добрые намерения</string>
+  <string name="main-revision-revert-agf">Отменить только эту правку, предполагая добрые намерения</string>
   <string name="main-revision-previous">Предыдущая</string>
   <string name="main-revision-next">Следующая</string>
   <string name="main-revision-latest">Последняя</string>
@@ -699,7 +699,7 @@
   <string name="shortcut-open-in-huggle">Открывает страницу которая сейчас показана</string>
   <string name="shortcut-open">Открывает текущую показанную правку в браузере</string>
   <string name="shortcut-talk">Показать страницу обсуждения участника, выполнившего это изменение</string>
-  <string name="shortcut-revert-agf-1">Обратить последнюю проверку, предполагая добросовестность.</string>
+  <string name="shortcut-revert-agf-1">Отменить последнюю правку, предполагая добрые намерения.</string>
   <string name="shortcut-edit">Отредактировать отображаемую сейчас статью</string>
   <string name="shortcut-edit-in-browser">Отредактировать отображаемую страницу в браузере</string>
   <string name="shortcut-browser-close-tab">Закрыть вкладку браузера</string>
