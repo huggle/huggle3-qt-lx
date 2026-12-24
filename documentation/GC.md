@@ -13,7 +13,7 @@ What is it
 
 Garbage collector is specifically designed for lazy developers, who don't want to keep track of resources. It allows for collection (removal of resources) from operating memory. The point of GC is that it can collect the resources which are no longer needed for anything, without requiring developers to explicitly delete them.
 
-GC in Huggle is implemented as a background job that is started by Huggle core, which checks all managed objects and removes unneeded ones from operating memory.
+GC in Huggle runs periodically on the main thread (it's called from the timer of main window), checks all managed objects and removes unneeded ones from operating memory. It must never run on any other thread, because managed objects are looked up and used by the main thread without any locks and many of them own Qt objects.
 
 Why we need it
 ================

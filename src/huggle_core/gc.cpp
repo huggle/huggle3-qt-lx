@@ -14,8 +14,6 @@
 
 #include "gc.hpp"
 #include "collectable.hpp"
-#include "gc_thread.hpp"
-#include "exception.hpp"
 #include <QMutex>
 
 using namespace Huggle;
@@ -29,20 +27,11 @@ Huggle::GC::GC()
 #else
     this->Lock = new QMutex(QMutex::Recursive);
 #endif
-    
-#ifdef HUGGLE_USE_MT_GC
-    this->gc_t = new GC_t();
-    // this is a background task
-    this->gc_t->start(QThread::LowestPriority);
-#else
-    this->gc_t = nullptr;
-#endif
 }
 
 Huggle::GC::~GC()
 {
     delete this->Lock;
-    delete this->gc_t;
 }
 
 void Huggle::GC::DeleteOld()
@@ -112,44 +101,4 @@ void Huggle::GC::DeleteOld()
         }
     }
     this->Lock->unlock();
-}
-
-void GC::Start()
-{
-#ifdef HUGGLE_USE_MT_GC
-    if (this->gc_t == nullptr)
-        throw new Huggle::NullPointerException("local GC_t gc_t", BOOST_CURRENT_FUNCTION);
-
-    if (this->gc_t->IsStopped())
-    {
-        delete this->gc_t;
-        this->gc_t = new GC_t();
-        this->gc_t->start(QThread::LowestPriority);
-    }
-#endif
-}
-
-void GC::Stop()
-{
-#ifdef HUGGLE_USE_MT_GC
-    if (this->gc_t == nullptr)
-        throw new Huggle::NullPointerException("local GC_t gc_t", BOOST_CURRENT_FUNCTION);
-
-    if (this->gc_t->IsRunning())
-    {
-        this->gc_t->Stop();
-    }
-#endif
-}
-
-bool GC::IsRunning()
-{
-#ifdef HUGGLE_USE_MT_GC
-    if (this->gc_t == nullptr)
-        throw new Huggle::NullPointerException("local GC_t gc_t", BOOST_CURRENT_FUNCTION);
-
-    return (this->gc_t->IsRunning() || !this->gc_t->IsStopped());
-#else
-    return false;
-#endif
 }

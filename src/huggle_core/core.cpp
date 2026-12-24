@@ -354,11 +354,6 @@ void Core::Shutdown()
     delete this->HGQP;
     this->HGQP = nullptr;
     QueryPool::HugglePool = nullptr;
-    // Now stop the garbage collector and wait for it to finish
-    GC::gc->Stop();
-    Syslog::HuggleLogs->Log("SHUTDOWN: waiting for garbage collector to finish");
-    while(GC::gc->IsRunning())
-        Sleeper::usleep(200);
     // Last garbage removal
     GC::gc->DeleteOld();
     this->WriteProfilerDataIntoSyslog();

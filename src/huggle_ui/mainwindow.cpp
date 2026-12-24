@@ -1548,12 +1548,10 @@ void MainWindow::OnMainTimerTick()
     this->ProcessReverts();
     WikiUtil::FinalizeMessages();
     bool RetrieveEdit = true;
-#ifndef HUGGLE_USE_MT_GC
     if (Core::HuggleCore->gc)
     {
         Core::HuggleCore->gc->DeleteOld();
     }
-#endif
     // if there is no working feed, let's try to fix it
     WikiSite *site = this->GetCurrentWikiSite();
     if (!site->Provider->IsWorking() && !this->ShuttingDown)

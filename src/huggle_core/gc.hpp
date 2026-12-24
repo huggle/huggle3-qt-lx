@@ -52,7 +52,6 @@ class HMUTEX_TYPE;
 namespace Huggle
 {
     class Collectable;
-    class GC_t;
 
     //! Garbage collector that can be used to collect some objects
 
@@ -72,10 +71,11 @@ namespace Huggle
             GC();
             ~GC();
             //! Function that walks through the list and delete these that can be deleted
+
+            //! This must be called only from the main thread. Unused collectables can be looked up there and used again
+            //! (for example WikiEdit::FromCacheByRevID), which must not happen while they are being deleted, and many
+            //! of them own Qt objects that can't be deleted from another thread.
             void DeleteOld();
-            void Start();
-            void Stop();
-            bool IsRunning();
             //! List of all managed queries that qgc keeps track of
             QList<Collectable*> list;
             //! QMutex that is used to lock the GC::list object
@@ -83,8 +83,6 @@ namespace Huggle
             //! This lock needs to be aquired every time when you need to access this list
             //! from any thread during runtime
             HMUTEX_TYPE* Lock;
-        private:
-            GC_t *gc_t;
     };
 }
 

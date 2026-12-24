@@ -64,13 +64,6 @@ typedef long long revid_ht;
 // Uncomment this to disable updater
 // #define HUGGLE_NOUPDATER
 
-// Comment this out to disable multithreaded garbage collector, this can be useful
-// for debugging as multithreaded GC is not allowed to delete Qt objects,
-// which should happen anyway, so if your code is crashing because of that,
-// it means it's broken. This will negatively hit performance on multicore systems.
-// #define HUGGLE_NO_MT_GC
-
-
 // MacOS related build-time settings
 #ifdef __APPLE__
     #include <cstddef>
@@ -80,14 +73,7 @@ typedef long long revid_ht;
 // this is needed on mac, who knows why, gets a cookie :o
 namespace std { typedef decltype(nullptr) nullptr_t; }
         #define HUGGLE_MACX true
-        #define HUGGLE_NO_MT_GC
     #endif
-#endif
-
-// This is a nasty hack that will disable multi threaded gc on MacOS as we had some report that
-// it has problems there (need to be fixed though)
-#ifndef HUGGLE_NO_MT_GC
-    #define HUGGLE_USE_MT_GC               "mt"
 #endif
 
 // #define HUGGLE_PROFILING

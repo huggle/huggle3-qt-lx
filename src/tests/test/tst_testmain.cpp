@@ -19,7 +19,6 @@
 #include <huggle_core/wikiedit.hpp>
 #include <huggle_core/wikipage.hpp>
 #include <huggle_core/wikisite.hpp>
-#include <huggle_core/sleeper.hpp>
 #include <huggle_core/terminalparser.hpp>
 #include <huggle_core/wikiuser.hpp>
 #include <huggle_core/version.hpp>
@@ -296,9 +295,6 @@ void HuggleTest::testCaseScores()
     delete vf;
     QVERIFY2(edit->Score == 10, QString("26 Invalid result for score words: " + QString::number(edit->Score)).toUtf8().data());
     edit->SafeDelete();
-    Huggle::GC::gc->Stop();
-    while (Huggle::GC::gc->IsRunning())
-        Huggle::Sleeper::usleep(2);
     delete Huggle::GC::gc;
     Huggle::GC::gc = NULL;
 }
