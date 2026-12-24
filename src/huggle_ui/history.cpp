@@ -77,7 +77,7 @@ void History::Undo(HistoryItem *hist)
     if (hist == nullptr)
     {
         // we need to get a currently selected item
-        if (this->CurrentItem < 0)
+        if (this->CurrentItem < 0 || this->CurrentItem >= this->Items.count())
         {
             Syslog::HuggleLogs->ErrorLog(_l("history-not-found"));
             return;
@@ -315,6 +315,8 @@ void History::DeleteItems()
         this->Items.removeAt(0);
         hi->DecRef();
     }
+    // Removal of rows changes the selection, so this has to be done after it
+    this->CurrentItem = -1;
 }
 
 void History::Fail()
@@ -340,7 +342,7 @@ void History::ShowEdit()
     }
     // now the tricky part is here, we need to get an undo item and display it
     HistoryItem *hi;
-    if (this->CurrentItem < 0)
+    if (this->CurrentItem < 0 || this->CurrentItem >= this->Items.count())
     {
         Syslog::HuggleLogs->ErrorLog(_l("history-no-item-selected"));
         return;
