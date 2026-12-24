@@ -242,11 +242,11 @@ byte_ht HuggleParser::GetLevel(QString page, QDate bt, WikiSite *site)
         page.replace("\r", "");
         while (page.length() > 1)
         {
-            while (page[0] == '\n')
-            {
-                // remove all leading extra lines on page
-                page = page.mid(1);
-            }
+            // remove all leading extra lines on page, there may be nothing else left
+            int leading_lines = 0;
+            while (leading_lines < page.length() && page.at(leading_lines) == '\n')
+                leading_lines++;
+            page = page.mid(leading_lines);
             if (!page.contains("\n\n"))
             {
                 // no sections
