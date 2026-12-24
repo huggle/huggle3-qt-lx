@@ -576,6 +576,12 @@ bool UserConfiguration::ParseYAML(const QString &config, ProjectConfiguration *P
         *reason = "document is NULL";
         return false;
     }
+    if (!yaml.IsMap())
+    {
+        if (reason)
+            *reason = "document is not a map";
+        return false;
+    }
 
     // Make a copy of YAML node so that we can fetch keys later without need to reparse whole config file
     delete this->yaml_node;

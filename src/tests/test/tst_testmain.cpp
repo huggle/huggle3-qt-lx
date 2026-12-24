@@ -12,6 +12,8 @@
 #include <iostream>
 #include <QtTest>
 #include <huggle_core/huggleparser.hpp>
+#include <huggle_core/hugglequeuefilter.hpp>
+#include <huggle_core/userconfiguration.hpp>
 #include <huggle_core/configuration.hpp>
 #include <huggle_core/generic.hpp>
 #include <huggle_core/wikiedit.hpp>
@@ -80,6 +82,8 @@ class HuggleTest : public QObject
         void testCaseTerminalParser();
         void testCaseConfigurationParse_YAML();
         void testCaseScoreWordsParse_YAML();
+        void testCaseQueuesParse_YAML();
+        void testCaseConfigurationParse_YAML_NotMap();
         void testCaseConfigurationParse_QL();
         void testCaseScores();
         void testCaseVersionComparison();
@@ -146,6 +150,42 @@ void HuggleTest::testCaseScoreWordsParse_YAML()
     site.ProjectConfig = new Huggle::ProjectConfiguration("test");
     Huggle::HuggleParser::ParseWords_yaml(yaml, &site);
     QCOMPARE(site.ProjectConfig->ScoreWords.count(), 3);
+}
+
+static int queueCount(const std::string &source)
+{
+    YAML::Node yaml = YAML::Load(source);
+    QList<Huggle::HuggleQueueFilter*> queues = Huggle::HuggleParser::ConfigurationParseQueueList_YAML(yaml);
+    int count = queues.count();
+    qDeleteAll(queues);
+    return count;
+}
+
+void HuggleTest::testCaseQueuesParse_YAML()
+{
+    QCOMPARE(queueCount("queues:\n  one:\n    filter-bots: exclude\n  two:\n    filter-ip: require\n"), 2);
+    // No queues
+    QCOMPARE(queueCount("enable: true\n"), 0);
+    QCOMPARE(queueCount("queues:\n"), 0);
+    // These used to throw a YAML exception nobody was catching
+    QCOMPARE(queueCount("queues:\n  - one\n  - two\n"), 0);
+    QCOMPARE(queueCount("queues: one\n"), 0);
+    QCOMPARE(queueCount("just a text"), 0);
+    QCOMPARE(queueCount("queues:\n  ? [a, b]\n  : filter-bots: exclude\n  two:\n    filter-ip: require\n"), 1);
+}
+
+void HuggleTest::testCaseConfigurationParse_YAML_NotMap()
+{
+    Huggle::WikiSite site("test", "test.wikipedia");
+    // These are deleted by the site
+    site.ProjectConfig = new Huggle::ProjectConfiguration("test");
+    site.UserConfig = new Huggle::UserConfiguration();
+    QString reason;
+    QVERIFY(!site.ProjectConfig->ParseYAML("---\njust a text\n", &reason, &site));
+    QCOMPARE(reason, QString("document is not a map"));
+    reason.clear();
+    QVERIFY(!site.UserConfig->ParseYAML("---\njust a text\n", site.ProjectConfig, false, &reason));
+    QCOMPARE(reason, QString("document is not a map"));
 }
 
 void HuggleTest::testCaseConfigurationParse_QL()

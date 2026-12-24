@@ -1113,15 +1113,41 @@ QList<HuggleQueueFilter *> HuggleParser::ConfigurationParseQueueList_YAML(YAML::
     if (!node)
         throw new Huggle::NullPointerException("YAML::Node *node", BOOST_CURRENT_FUNCTION);
 
+    // Subscript operator throws when it's used on a scalar
+    if (!node.IsMap())
+    {
+        HUGGLE_ERROR("YAML Parsing error (queues): configuration is not a map");
+        return ReturnValue;
+    }
+
     if (!node["queues"])
         return ReturnValue;
 
     YAML::Node seq = node["queues"];
 
+    // Key without any value is OK, there are just no queues
+    if (seq.IsNull())
+        return ReturnValue;
+
+    if (!seq.IsMap())
+    {
+        HUGGLE_ERROR("YAML Parsing error (queues): list of queues is not a map");
+        return ReturnValue;
+    }
+
     for (YAML::const_iterator it=seq.begin();it!=seq.end();++it)
     {
+        QString queue_name;
+        try
+        {
+            queue_name = QString::fromStdString(it->first.as<std::string>());
+        } catch (const YAML::Exception &exception)
+        {
+            HUGGLE_ERROR("YAML Parsing error (queues), skipping a queue with invalid name: " + QString(exception.what()));
+            continue;
+        }
         HuggleQueueFilter *filter = new HuggleQueueFilter();
-        filter->QueueName = QString::fromStdString(it->first.as<std::string>());
+        filter->QueueName = queue_name;
         YAML::Node queue_n = it->second;
         QHash<QString, QString> queue_data = HuggleParser::YAML2QStringHash(queue_n);
         filter->ProjectSpecific = locked;
