@@ -21,6 +21,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <atomic>
 #include "gc.hpp"
 
 namespace Huggle
@@ -66,15 +67,15 @@ namespace Huggle
             //! used by any other but atomic functions, because in theory collectable which lost its last consumer might
             //! be deleted by GC any time.
             void SetReclaimable();
-            //! Whether the object is locked (other threads can't register nor unregister consumers
-            //! neither it is possible to delete this object by any other thread)
-            bool IsLocked();
             /*!
-             * \brief Lock this object so that other threads can't change consumers or modify its properties
+             * \brief Lock this object so that other threads can't change consumers or delete it
+             *
+             * The lock is recursive, every call to this function must be followed by exactly one call to Unlock
+             * from the same thread
              */
             void Lock();
             /*!
-             * \brief Unlock this object for deletion by other threads
+             * \brief Unlock this object, must be called only by the thread that locked it
              */
             void Unlock();
             /*!
@@ -136,7 +137,7 @@ namespace Huggle
             void SetManaged();
             unsigned long CID;
             //! Internal variable that contains a cache whether object is managed
-            bool _collectableManaged;
+            std::atomic<bool> _collectableManaged;
             //! List of string consumers that are using this object
 
             //! Every consumer needs to use unique string that identifies them
@@ -152,8 +153,7 @@ namespace Huggle
             //! in extension you should use string instead
             QList<int> iConsumers;
             HMUTEX_TYPE*_collectableQL;
-            unsigned int _collectableRefs;
-            bool _collectableLocked;
+            std::atomic<unsigned int> _collectableRefs;
     };
 
     //_________________________________________________________________________
@@ -161,11 +161,6 @@ namespace Huggle
     // you will not see any interesting declarations of collectable here
     //_________________________________________________________________________
 
-
-    inline bool Collectable::HasSomeConsumers()
-    {
-        return (this->_collectableRefs > 0 || this->iConsumers.count() > 0 || this->Consumers.count() > 0);
-    }
 
     inline void Collectable::IncRef()
     {
@@ -176,11 +171,6 @@ namespace Huggle
     inline unsigned long Collectable::CollectableID()
     {
         return this->CID;
-    }
-
-    inline bool Collectable::IsLocked()
-    {
-        return this->_collectableLocked;
     }
 
     inline unsigned long *Collectable::GetLastCIDPtr()

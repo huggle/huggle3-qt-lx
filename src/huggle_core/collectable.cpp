@@ -16,6 +16,7 @@
 #include "exception.hpp"
 #include "huggleprofiler.hpp"
 #include "syslog.hpp"
+#include <mutex>
 
 using namespace Huggle;
 
@@ -42,7 +43,6 @@ Collectable::Collectable()
     // don't crash huggle purposefuly unless it's for development
     this->ReclaimingAllowed = false;
 #endif
-    this->_collectableLocked = false;
     this->_collectableManaged = false;
     this->_collectableRefs = 0;
 #ifdef QT6_BUILD
@@ -58,38 +58,40 @@ Collectable::~Collectable()
     {
         Huggle::Exception::ThrowSoftException("Request to delete managed entity", BOOST_CURRENT_FUNCTION);
     }
-    this->Unlock();
     delete this->_collectableQL;
 }
 
 bool Collectable::SafeDelete()
 {
     HUGGLE_PROFILER_INCRCALL(BOOST_CURRENT_FUNCTION);
-    if (this->_collectableRefs == 0 && this->Consumers.count() == 0 && this->iConsumers.count() == 0)
     {
+        std::lock_guard<HMUTEX_TYPE> lock(*this->_collectableQL);
+        if (this->HasSomeConsumers())
+        {
+            this->SetManaged();
+            return false;
+        }
         if (GC::gc != nullptr)
         {
             GC::gc->Lock->lock();
-            if (GC::gc->list.contains(this))
-            {
-                if (GC::gc->list.removeAll(this) < 1)
-                {
-                    // whoa, the application will crash soon
-                    Syslog::HuggleLogs->DebugLog("Collectable removed 0 references after its deletion from memory");
-                }
-            }
+            GC::gc->list.removeAll(this);
             GC::gc->Lock->unlock();
         } else
         {
             Syslog::HuggleLogs->DebugLog("SafeDelete() called after GC pointer was removed");
         }
         this->_collectableManaged = false;
-        delete this;
-        return true;
     }
+    // The lock must be released before this, because the mutex is deleted together with the object
+    delete this;
+    return true;
+}
 
-    this->SetManaged();
-    return false;
+bool Collectable::HasSomeConsumers()
+{
+    // Everything must be checked under the lock, otherwise this could miss a consumer that is being replaced with a reference
+    std::lock_guard<HMUTEX_TYPE> lock(*this->_collectableQL);
+    return (this->_collectableRefs > 0 || this->iConsumers.count() > 0 || this->Consumers.count() > 0);
 }
 
 void Collectable::SetReclaimable()
@@ -99,19 +101,20 @@ void Collectable::SetReclaimable()
 
 void Collectable::DecRef()
 {
-    if (!this->_collectableRefs)
+    unsigned int refs = this->_collectableRefs;
+    do
     {
-        throw new Huggle::Exception("Decrementing negative reference", BOOST_CURRENT_FUNCTION);
-    }
-    this->_collectableRefs--;
+        if (!refs)
+            throw new Huggle::Exception("Decrementing negative reference", BOOST_CURRENT_FUNCTION);
+    } while (!this->_collectableRefs.compare_exchange_weak(refs, refs - 1));
+    // Don't access this object here anymore, it may be already deleted
 }
 
 void Collectable::RegisterConsumer(int consumer)
 {
-    this->Lock();
+    std::lock_guard<HMUTEX_TYPE> lock(*this->_collectableQL);
     if (this->IsManaged() && !this->HasSomeConsumers() && !this->ReclaimingAllowed)
     {
-        this->Unlock();
         throw new Huggle::Exception("You can't reclaim this managed resource", BOOST_CURRENT_FUNCTION);
     }
     if (!this->iConsumers.contains(consumer))
@@ -119,50 +122,43 @@ void Collectable::RegisterConsumer(int consumer)
         this->iConsumers.append(consumer);
     }
     this->SetManaged();
-    this->Unlock();
 }
 
 void Collectable::UnregisterConsumer(int consumer)
 {
-    this->Lock();
+    std::lock_guard<HMUTEX_TYPE> lock(*this->_collectableQL);
     if (this->IsManaged() && !this->HasSomeConsumers())
     {
-        this->Unlock();
         Syslog::HuggleLogs->DebugLog("You are working with class that was already scheduled for collection!");
         //throw new Huggle::Exception("You are working with class that was already scheduled for collection",
         //                            BOOST_CURRENT_FUNCTION);
     }
     this->iConsumers.removeOne(consumer);
     this->SetManaged();
-    this->Unlock();
 }
 
 void Collectable::RegisterConsumer(const QString &consumer)
 {
-    this->Lock();
+    std::lock_guard<HMUTEX_TYPE> lock(*this->_collectableQL);
     if (this->IsManaged() && !this->HasSomeConsumers() && !this->ReclaimingAllowed)
     {
-        this->Unlock();
         throw new Huggle::Exception("You can't reclaim this managed resource", BOOST_CURRENT_FUNCTION);
     }
     this->Consumers.append(consumer);
     this->Consumers.removeDuplicates();
     this->SetManaged();
-    this->Unlock();
 }
 
 void Collectable::UnregisterConsumer(const QString &consumer)
 {
-    this->Lock();
+    std::lock_guard<HMUTEX_TYPE> lock(*this->_collectableQL);
     if (this->IsManaged() && !this->HasSomeConsumers())
     {
-        this->Unlock();
         Huggle::Exception::ThrowSoftException("You are working with class that was already scheduled for collection",
                                               BOOST_CURRENT_FUNCTION);
     }
     this->Consumers.removeOne(consumer);
     this->SetManaged();
-    this->Unlock();
 }
 
 QString Collectable::ConsumerIdToString(int id)
@@ -186,11 +182,8 @@ QString Collectable::ConsumerIdToString(int id)
 void Collectable::SetManaged()
 {
     HUGGLE_PROFILER_INCRCALL(BOOST_CURRENT_FUNCTION);
-    if (this->_collectableManaged)
-    {
+    if (this->_collectableManaged.exchange(true))
         return;
-    }
-    this->_collectableManaged = true;
     if (GC::gc == nullptr)
     {
         // huggle is probably shutting down
@@ -207,6 +200,7 @@ void Collectable::SetManaged()
 QString Collectable::DebugHgc()
 {
     QString result = "";
+    std::lock_guard<HMUTEX_TYPE> lock(*this->_collectableQL);
     if (this->HasSomeConsumers())
     {
         result += ("GC: Listing all dependencies for " + QString::number(this->CollectableID())) + "\n";
@@ -238,12 +232,7 @@ void Collectable::Lock()
 #ifdef HUGGLE_PROFILING
     Collectable::LockCt++;
 #endif
-    // this is actually pretty lame check but better than nothing
-    if (!this->_collectableLocked)
-    {
-        this->_collectableQL->lock();
-        this->_collectableLocked = true;
-    }
+    this->_collectableQL->lock();
 }
 
 void Collectable::Unlock()
@@ -251,9 +240,5 @@ void Collectable::Unlock()
 #ifdef HUGGLE_PROFILING
     Collectable::LockCt++;
 #endif
-    if (this->_collectableLocked)
-    {
-        this->_collectableQL->unlock();
-        this->_collectableLocked = false;
-    }
+    this->_collectableQL->unlock();
 }

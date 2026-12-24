@@ -36,69 +36,15 @@ Huggle::GC::~GC()
 
 void Huggle::GC::DeleteOld()
 {
+    // Work with a copy, the list is modified when objects are deleted. The lock must not be held while deleting them,
+    // because their destructors may need locks that other threads are holding while waiting for this one.
     this->Lock->lock();
-    int x=0;
-    if (this->list.count() > GC_LIMIT)
-    {
-        QList<Collectable*> copy(this->list);
-        this->Lock->unlock();
-        while(x < copy.count())
-        {
-            Collectable *q = copy.at(x);
-            if (q->HasSomeConsumers())
-            {
-                // there is no need to work with this collectable item
-                x++;
-                continue;
-            }
-            q->Lock();
-            if (!q->IsManaged())
-            {
-                copy.removeAt(x);
-                // this is very unlikely to happen, so despite this
-                // is rather slow, it needs to be done
-                this->Lock->lock();
-                this->list.removeAll(q);
-                this->Lock->unlock();
-                delete q;
-                continue;
-            }
-            if (!q->SafeDelete())
-            {
-                q->Unlock();
-                x++;
-            } else
-            {
-                // we can remove it now because it's deleted
-                // don't delete this item from this->list
-                // it will happen automatically in
-                // Collectable->SafeDelete()
-                copy.removeAt(x);
-            }
-        }
-        return;
-    }
-    while(x < this->list.count())
-    {
-        Collectable *q = this->list.at(x);
-        if (q->HasSomeConsumers())
-        {
-            // there is no need to work with this collectable item
-            x++;
-            continue;
-        }
-        q->Lock();
-        if (!q->IsManaged())
-        {
-            this->list.removeAt(x);
-            delete q;
-            continue;
-        }
-        if (!q->SafeDelete())
-        {
-            q->Unlock();
-            x++;
-        }
-    }
+    const QList<Collectable*> collectables(this->list);
     this->Lock->unlock();
+    for (Collectable *q : collectables)
+    {
+        // This also removes it from the list
+        if (!q->HasSomeConsumers())
+            q->SafeDelete();
+    }
 }

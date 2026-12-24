@@ -9,6 +9,7 @@
 //GNU General Public License for more details.
 
 #include <QString>
+#include <QThread>
 #include <iostream>
 #include <QtTest>
 #include <huggle_core/huggleparser.hpp>
@@ -91,6 +92,7 @@ class HuggleTest : public QObject
         void testCasePageFounderResult();
         void testCaseQueryPoolFinishedQueryWithoutResult();
         void testCaseQueryTimeoutRetriesOnce();
+        void testCaseCollectableThreadSafety();
 };
 
 HuggleTest::HuggleTest()
@@ -364,6 +366,39 @@ void HuggleTest::testCaseQueryTimeoutRetriesOnce()
     QCOMPARE(query.processCount, 1);
     QVERIFY(query.Result != nullptr);
     QVERIFY(query.Result->IsFailed());
+}
+
+void HuggleTest::testCaseCollectableThreadSafety()
+{
+    TestQuery *query = new TestQuery();
+    query->IncRef();
+    QList<QThread*> threads;
+    for (int id = 1; id <= 4; id++)
+    {
+        threads.append(QThread::create([query, id]()
+        {
+            for (int i = 0; i < 20000; i++)
+            {
+                query->IncRef();
+                query->RegisterConsumer(id);
+                query->RegisterConsumer(QString::number(id));
+                query->UnregisterConsumer(id);
+                query->UnregisterConsumer(QString::number(id));
+                query->DecRef();
+            }
+        }));
+    }
+    foreach (QThread *thread, threads)
+        thread->start();
+    foreach (QThread *thread, threads)
+        thread->wait();
+    qDeleteAll(threads);
+    // Only the first reference is left
+    QVERIFY(query->HasSomeConsumers());
+    QVERIFY(!query->SafeDelete());
+    query->DecRef();
+    QVERIFY(!query->HasSomeConsumers());
+    QVERIFY(query->SafeDelete());
 }
 
 void HuggleTest::testCaseTerminalParser()
