@@ -274,12 +274,12 @@
   <string name="main-user-info">Informatioun vum Benotzer weisen</string>
   <string name="main-user-ignore">Ignoréieren</string>
   <string name="main-user-contribs">Benotzerkontributiounen an engem Browser weisen</string>
-  <string name="main-user-clear-talk">Diskussiounssäit vum Benotzer eidelmaachen</string>
+  <string name="main-user-clear-talk">Diskussiounssäit vum Benotzer eidel maachen</string>
   <string name="main-user-talk">Diskussiounssäit weisen</string>
   <string name="main-user-page">Benotzersäit weisen</string>
   <string name="main-user-message">Message...</string>
   <string name="main-user-warn">Warnen...</string>
-  <string name="main-user-clear-tp">Diskussiounssäit vum Benotzer eidelmaachen</string>
+  <string name="main-user-clear-tp">Diskussiounssäit vum Benotzer eidel maachen</string>
   <string name="main-user-retrieving-tp">Diskussiounssäit vu(n) $1 ofruffen</string>
   <string name="main-user-block">Spären...</string>
   <string name="main-user-manualtemplate">Manuell Schabloun</string>
@@ -422,7 +422,7 @@
   <string name="shortcut-edit-in-browser">Déi Säit déi elo am Browser gewise gëtt änneren</string>
   <string name="shortcut-tab">Mécht en neien Tab op</string>
   <string name="shortcut-revert-and-stay">Aktuell Ännerung zrécksetzen an op der Säit bleiwen</string>
-  <string name="shortcut-user-clear-talk">Eng Diskussiounssäit vum aktuelle Benotzer eidelmaachen</string>
+  <string name="shortcut-user-clear-talk">Eng Diskussiounssäit vum aktuelle Benotzer eidel maachen</string>
   <string name="shortcut-main-clear-queue">Queue eidel maachen</string>
   <string name="shortcut-delete-page">Déi aktuell ugewise Säit läschen</string>
   <string name="shortcut-find">Text op der aktueller Säit fannen</string>

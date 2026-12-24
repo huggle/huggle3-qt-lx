@@ -285,7 +285,7 @@
   <string name="login-language">زبان:</string>
   <string name="login-project">پروژه:</string>
   <string name="login-username">نام کاربری:</string>
-  <string name="login-password">رمز عبور:</string>
+  <string name="login-password">گذرواژه:</string>
   <string name="login-proxygroup">تنظیمات پراکسی</string>
   <string name="login-proxy">استفاده از پراکسی</string>
   <string name="login-proxyaddress">نشانی:</string>
