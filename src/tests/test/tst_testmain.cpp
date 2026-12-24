@@ -26,6 +26,7 @@
 #include <huggle_core/events.hpp>
 #include <huggle_core/apiqueryresult.hpp>
 #include <huggle_core/wikiutil.hpp>
+#include <yaml-cpp/yaml.h>
 
 class TestQuery : public Huggle::Query
 {
@@ -78,6 +79,7 @@ class HuggleTest : public QObject
         void testCaseWikiUserCheckIP();
         void testCaseTerminalParser();
         void testCaseConfigurationParse_YAML();
+        void testCaseScoreWordsParse_YAML();
         void testCaseConfigurationParse_QL();
         void testCaseScores();
         void testCaseVersionComparison();
@@ -128,6 +130,22 @@ void HuggleTest::testCaseConfigurationParse_YAML()
     QVERIFY2(temp->ProjectConfig->AlternativeMonths.count() == 12, "Invalid number of months");
     QVERIFY2(temp->ProjectConfig->Months.count() == 12, "Invalid number of months");
     QVERIFY2(temp->ProjectConfig->RevertSummaries.count() == 13, "Invalid number of revert-summaries");
+}
+
+void HuggleTest::testCaseScoreWordsParse_YAML()
+{
+    // Second item is a map instead of a list, it must be skipped without affecting the others
+    YAML::Node yaml = YAML::Load("score-words:\n  10:\n    - foo\n    - bar\n  20:\n    nested: baz\n  30:\n    - qux\n");
+    bool ok = true;
+    QHash<QString, QVariant> words = Huggle::HuggleParser::YAML2QHash("score-words", yaml, QHash<QString, QVariant>(), &ok);
+    QVERIFY(!ok);
+    QCOMPARE(words.count(), 2);
+
+    Huggle::WikiSite site("test", "test.wikipedia");
+    // This is deleted by the site
+    site.ProjectConfig = new Huggle::ProjectConfiguration("test");
+    Huggle::HuggleParser::ParseWords_yaml(yaml, &site);
+    QCOMPARE(site.ProjectConfig->ScoreWords.count(), 3);
 }
 
 void HuggleTest::testCaseConfigurationParse_QL()

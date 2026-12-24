@@ -993,8 +993,7 @@ QHash<QString, QVariant> HuggleParser::YAML2QHash(const QString &key, YAML::Node
         YAML::Node seq = node[key.toStdString()];
 
         // Even if it's empty, we are good to go
-        if (ok)
-            *ok = true;
+        bool valid = true;
 
         for (YAML::const_iterator it=seq.begin();it!=seq.end();++it)
         {
@@ -1009,17 +1008,23 @@ QHash<QString, QVariant> HuggleParser::YAML2QHash(const QString &key, YAML::Node
                 case YAML::NodeType::Sequence:
                 {
                     YAML::Node second = it->second;
-                    results.insert(QString::fromStdString(it->first.as<std::string>()), YAML2QStringList(second, ok));
+                    bool list_ok = false;
+                    results.insert(QString::fromStdString(it->first.as<std::string>()), YAML2QStringList(second, &list_ok));
+                    if (!list_ok)
+                        valid = false;
                 }
                     break;
                 case YAML::NodeType::Map:
-                    *ok = false;
+                    // Skip only this item, so that one mistake in config doesn't discard everything else
+                    valid = false;
                     HUGGLE_ERROR("YAML Parsing error (" + key + "): It's not possible to convert QHash to QVariant");
-                    return missing;
+                    break;
                 case YAML::NodeType::Undefined:
                     break;
             }
         }
+        if (ok)
+            *ok = valid;
         return results;
     } catch (YAML::Exception exception)
     {
