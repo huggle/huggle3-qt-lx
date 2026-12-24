@@ -172,13 +172,14 @@ void Core::LoadDB()
     QDomDocument d;
     d.setContent(text);
     QDomNodeList list = d.elementsByTagName("wiki");
-    int xx=0;
-    while (xx < list.count())
+    int wiki_id=0;
+    while (wiki_id < list.count())
     {
-        QDomElement e = list.at(xx).toElement();
+        QDomElement e = list.at(wiki_id).toElement();
         if (!e.attributes().contains("name") ||
             !e.attributes().contains("url"))
         {
+            wiki_id++;
             continue;
         }
         WikiSite *site = new WikiSite(e.attribute("name"), e.attribute("url"));
@@ -204,7 +205,7 @@ void Core::LoadDB()
         if (e.attributes().contains("ssl_required"))
             site->ForceSSL = Generic::SafeBool(e.attribute("ssl_required"));
         Configuration::HuggleConfiguration->ProjectList.append(site);
-        xx++;
+        wiki_id++;
     }
 }
 
