@@ -49,6 +49,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  test-sanitizers:
+    name: Unit tests (debug, sanitizers)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.9.2'
+          arch: clang_64
+          modules: 'qtwebchannel qtwebengine qtmultimedia qtpositioning qtserialport'
+          cache: true
+      - name: Build and test
+        run: .github/scripts/test-sanitizers.sh "$QT_ROOT_DIR"
+
   build-windows:
     name: Windows
     runs-on: windows-${{ matrix.windows-version }}
