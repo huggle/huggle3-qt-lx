@@ -11,6 +11,7 @@
 #include "wikipagetagsform.hpp"
 #include <QMessageBox>
 #include <huggle_core/apiquery.hpp>
+#include <huggle_core/editquery.hpp>
 #include <huggle_core/configuration.hpp>
 #include <huggle_core/exception.hpp>
 #include <huggle_core/syslog.hpp>
@@ -54,15 +55,18 @@ WikiPageTagsForm::WikiPageTagsForm(QWidget *parent, WikiPage *wikipage) : HW("wp
 
 WikiPageTagsForm::~WikiPageTagsForm()
 {
+    // These may be still running
+    if (this->qRetrieve != nullptr)
+        this->qRetrieve->DetachCallbacks();
+    if (this->qEdit != nullptr)
+        this->qEdit->DetachCallbacks();
     delete this->page;
     delete this->ui;
 }
 
 static void Finish(Query *result)
 {
-    ((WikiPageTagsForm*)result->CallbackResult)->close();
-    
-    result->DecRef();
+    ((WikiPageTagsForm*)result->CallbackOwner)->close();
     result->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
 }
 
@@ -72,7 +76,6 @@ static void Fail(Query *result)
     mb.setWindowTitle(_l("page-tag-fail"));
     mb.setText(_l("page-tag-error", result->GetFailureReason()));
     mb.exec();
-    result->DecRef();
     result->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
 }
 
@@ -104,7 +107,7 @@ static QString ClearTag(QString tag, QString value)
 void Huggle::WikiPageTagsForm_FinishRead(Query *result)
 {
     ApiQuery *retrieve = (ApiQuery*)result;
-    WikiPageTagsForm *form = (WikiPageTagsForm *)result->CallbackResult;
+    WikiPageTagsForm *form = (WikiPageTagsForm *)result->CallbackOwner;
     bool failed = false;
     QString t_;
     QString text = WikiUtil::EvaluateWikiPageContents(retrieve, &failed, &t_);
@@ -194,22 +197,19 @@ void Huggle::WikiPageTagsForm_FinishRead(Query *result)
         grouped += "\n}}\n";
         text = grouped + text;
     }
-    Collectable_SmartPtr<EditQuery> e = WikiUtil::EditPage(form->page, text, Configuration::HuggleConfiguration->GenerateSuffix(
-                                                               form->page->GetSite()->GetProjectConfig()->TaggingSummary,
-                                                               form->page->GetSite()->GetProjectConfig()),
-                                                           true, t_);
-    e->FailureCallback = (Callback)Fail;
-    e->SuccessCallback = (Callback)Finish;
-    e->CallbackResult = (void*)form;
-    // this is just making sure that this edit will not get deleted by GC, it's removed in callback function
-    // it probably isn't needed
-    e->IncRef();
-    QueryPool::HugglePool->AppendQuery(e);
+    form->qEdit = WikiUtil::EditPage(form->page, text, Configuration::HuggleConfiguration->GenerateSuffix(
+                                                           form->page->GetSite()->GetProjectConfig()->TaggingSummary,
+                                                           form->page->GetSite()->GetProjectConfig()),
+                                     true, t_);
+    form->qEdit->FailureCallback = (Callback)Fail;
+    form->qEdit->SuccessCallback = (Callback)Finish;
+    form->qEdit->CallbackOwner = form;
+    QueryPool::HugglePool->AppendQuery(form->qEdit);
 }
 
 void Huggle::WikiPageTagsForm_FailRead(Query *result)
 {
-    ((WikiPageTagsForm*)result->CallbackResult)->readFailed(result->GetFailureReason());
+    ((WikiPageTagsForm*)result->CallbackOwner)->readFailed(result->GetFailureReason());
     result->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
 }
 
@@ -277,10 +277,10 @@ void WikiPageTagsForm::getPageContents()
 {
     // Disable UI until we get the contents of page
     this->toggleEnable(false);
-    ApiQuery *retrieve = WikiUtil::RetrieveWikiPageContents(this->page);
-    retrieve->FailureCallback = (Callback)Huggle::WikiPageTagsForm_FailRead;
-    retrieve->CallbackResult = (void*)this;
-    retrieve->SuccessCallback = (Callback)Huggle::WikiPageTagsForm_FinishRead;
-    QueryPool::HugglePool->AppendQuery(retrieve);
-    retrieve->Process();
+    this->qRetrieve = WikiUtil::RetrieveWikiPageContents(this->page);
+    this->qRetrieve->FailureCallback = (Callback)Huggle::WikiPageTagsForm_FailRead;
+    this->qRetrieve->CallbackOwner = this;
+    this->qRetrieve->SuccessCallback = (Callback)Huggle::WikiPageTagsForm_FinishRead;
+    QueryPool::HugglePool->AppendQuery(this->qRetrieve);
+    this->qRetrieve->Process();
 }

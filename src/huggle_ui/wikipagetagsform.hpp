@@ -12,6 +12,7 @@
 #define WIKIPAGETAGSFORM_HPP
 
 #include <huggle_core/definitions.hpp>
+#include <huggle_core/collectable_smartptr.hpp>
 
 #include "hw.hpp"
 #include <QCheckBox>
@@ -28,6 +29,8 @@ namespace Ui
 namespace Huggle
 {
     // fwdecl
+    class ApiQuery;
+    class EditQuery;
     class Query;
     class WikiPage;
     //! This is a callback for query we use to read the page
@@ -53,6 +56,8 @@ namespace Huggle
             void getPageContents();
             bool initializing = true;
             WikiPage *page = nullptr;
+            Collectable_SmartPtr<ApiQuery> qRetrieve;
+            Collectable_SmartPtr<EditQuery> qEdit;
             QHash<QString,QLineEdit*> Arguments;
             QHash<QString,QCheckBox*> CheckBoxes;
             Ui::WikiPageTagsForm *ui;
