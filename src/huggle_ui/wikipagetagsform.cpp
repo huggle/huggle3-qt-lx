@@ -104,16 +104,16 @@ static QString ClearTag(QString tag, QString value)
 void Huggle::WikiPageTagsForm_FinishRead(Query *result)
 {
     ApiQuery *retrieve = (ApiQuery*)result;
+    WikiPageTagsForm *form = (WikiPageTagsForm *)result->CallbackResult;
     bool failed = false;
     QString t_;
     QString text = WikiUtil::EvaluateWikiPageContents(retrieve, &failed, &t_);
     if (failed)
     {
-        UiGeneric::MessageBox(_l("page-tag-fail"), _l("page-tag-error", text));
+        form->readFailed(text);
         result->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
         return;
     }
-    WikiPageTagsForm *form = (WikiPageTagsForm *)result->CallbackResult;
     if (form->initializing)
     {
         // We are just loading the form now
@@ -207,6 +207,12 @@ void Huggle::WikiPageTagsForm_FinishRead(Query *result)
     QueryPool::HugglePool->AppendQuery(e);
 }
 
+void Huggle::WikiPageTagsForm_FailRead(Query *result)
+{
+    ((WikiPageTagsForm*)result->CallbackResult)->readFailed(result->GetFailureReason());
+    result->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
+}
+
 void Huggle::WikiPageTagsForm::on_pushButtonWrite_clicked()
 {
     this->getPageContents();
@@ -218,6 +224,13 @@ void WikiPageTagsForm::toggleEnable(bool enable)
     this->ui->checkBoxTagsAtBottom->setEnabled(enable);
     this->ui->tableWidgetTags->setEnabled(enable);
     this->ui->checkBoxGroupTags->setEnabled(enable);
+}
+
+void WikiPageTagsForm::readFailed(const QString &reason)
+{
+    UiGeneric::MessageBox(_l("page-tag-fail"), _l("page-tag-error", reason), MessageBoxStyleError, true, this);
+    // Let the user try it again
+    this->toggleEnable(true);
 }
 
 void WikiPageTagsForm::displayTags()
@@ -265,7 +278,7 @@ void WikiPageTagsForm::getPageContents()
     // Disable UI until we get the contents of page
     this->toggleEnable(false);
     ApiQuery *retrieve = WikiUtil::RetrieveWikiPageContents(this->page);
-    retrieve->FailureCallback = (Callback)Fail;
+    retrieve->FailureCallback = (Callback)Huggle::WikiPageTagsForm_FailRead;
     retrieve->CallbackResult = (void*)this;
     retrieve->SuccessCallback = (Callback)Huggle::WikiPageTagsForm_FinishRead;
     QueryPool::HugglePool->AppendQuery(retrieve);

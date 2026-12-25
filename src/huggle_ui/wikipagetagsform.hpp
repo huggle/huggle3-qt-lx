@@ -32,6 +32,8 @@ namespace Huggle
     class WikiPage;
     //! This is a callback for query we use to read the page
     void WikiPageTagsForm_FinishRead(Query *result);
+    //! This is a callback for same query, used when it fails
+    void WikiPageTagsForm_FailRead(Query *result);
 
     //! Form used to tag page
     class HUGGLE_EX_UI WikiPageTagsForm : public HW
@@ -44,6 +46,8 @@ namespace Huggle
             void on_pushButtonWrite_clicked();
         private:
             friend void Huggle::WikiPageTagsForm_FinishRead(Query *result);
+            friend void Huggle::WikiPageTagsForm_FailRead(Query *result);
+            void readFailed(const QString &reason);
             void toggleEnable(bool enable);
             void displayTags();
             void getPageContents();
