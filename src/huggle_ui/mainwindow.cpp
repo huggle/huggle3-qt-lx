@@ -436,6 +436,7 @@ void MainWindow::EnableEditing(bool enabled)
     this->ui->actionRevert_currently_displayed_edit->setEnabled(enabled);
     this->ui->actionRevert_currently_displayed_edit_and_warn_the_user->setEnabled(enabled);
     this->ui->actionWelcome_user->setEnabled(enabled);
+    this->ui->actionWelcome_user_2->setEnabled(enabled);
     this->ui->actionRevert_currently_displayed_edit_and_stay_on_page->setEnabled(enabled);
     this->ui->actionRevert_currently_displayed_edit_warn_user_and_stay_on_page->setEnabled(enabled);
     this->ui->actionRevert_only_this_revision->setEnabled(enabled);
@@ -1465,6 +1466,8 @@ void MainWindow::changeCurrentBrowserTabTitle(const QString& name)
 
 void MainWindow::triggerWelcome()
 {
+    if (!this->EditingChecks())
+        return;
     ProjectConfiguration *conf = this->GetCurrentWikiSite()->GetProjectConfig();
     QString message;
     if (this->CurrentEdit->User->IsAnon() && !conf->WelcomeAnon.isEmpty())
