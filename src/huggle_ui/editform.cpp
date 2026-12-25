@@ -85,6 +85,13 @@ EditForm::EditForm(WikiPage *wp, QWidget *parent) : HW("editform", this, parent)
 
 EditForm::~EditForm()
 {
+    // These may be still running
+    if (this->contentQuery != nullptr)
+        this->contentQuery->DetachCallbacks();
+    if (this->parseQuery != nullptr)
+        this->parseQuery->DetachCallbacks();
+    if (this->editQuery != nullptr)
+        this->editQuery->DetachCallbacks();
     delete this->webView;
     delete this->ui;
     delete this->page;
@@ -194,6 +201,9 @@ void Huggle::EditForm::on_previewButton_clicked()
 {
     this->ui->previewButton->setEnabled(false);
     this->renderText("<h2>Loading preview...</h2>");
+    // Previous preview may be still running if user tried to save the page meanwhile
+    if (this->parseQuery != nullptr)
+        this->parseQuery->DetachCallbacks();
     this->parseQuery = new ApiQuery(ActionParse, this->page->GetSite());
     this->parseQuery->Target = "Parsing wikitext for " + this->page->PageName;
     this->parseQuery->UsingPOST = true;

@@ -119,6 +119,11 @@ namespace Huggle
             //! Queries are meant to be automatically restarted when login process is finished, so by default this query will restart on login.
             //! If you want to prevent that, set enqeue to false.
             virtual void Suspend(bool enqueue = true);
+            //! Remove the callbacks and their owner
+
+            //! Object that is set as an owner of callback must call this before it's deleted, unless the query already finished,
+            //! otherwise the callback would access it after its deletion. The query itself keeps running.
+            virtual void DetachCallbacks();
             //! Returns how long did it take to process this query
             qint64 ExecutionTime();
             Status GetStatus();

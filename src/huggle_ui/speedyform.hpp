@@ -71,7 +71,6 @@ namespace Huggle
             static void *FounderSuccess(Query *query);
             static void *FounderFailure(Query *query);
             static SpeedyForm *ReleaseCallback(Query *query);
-            static void DetachCallback(Query *query);
             void closeEvent(QCloseEvent *event) override;
             void Fail(const QString &reason, bool pageTagged = false);
             void Finish();

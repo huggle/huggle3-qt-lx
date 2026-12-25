@@ -207,6 +207,22 @@ void EditQuery::Restart()
     Query::Restart();
 }
 
+void EditQuery::DetachCallbacks()
+{
+    Query::DetachCallbacks();
+    if (this->Result == nullptr)
+        this->FailureCallback = &EditQuery::logFailure;
+}
+
+void *EditQuery::logFailure(Query *query)
+{
+    EditQuery *edit = static_cast<EditQuery*>(query);
+    Syslog::HuggleLogs->ErrorLog("Unable to edit " + edit->Page->PageName + " on " + edit->Page->GetSite()->Name + ": " +
+                                 edit->GetFailureReason());
+    edit->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
+    return nullptr;
+}
+
 void EditQuery::editPage()
 {
     if (this->Append && this->Prepend)

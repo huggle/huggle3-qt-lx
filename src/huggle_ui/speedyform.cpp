@@ -48,9 +48,12 @@ SpeedyForm::SpeedyForm(QWidget *parent) : HW("speedyform", this, parent), ui(new
 
 SpeedyForm::~SpeedyForm()
 {
-    DetachCallback(this->qObtainText);
-    DetachCallback(this->Template);
-    DetachCallback(this->qFounder);
+    if (this->qObtainText != nullptr)
+        this->qObtainText->DetachCallbacks();
+    if (this->Template != nullptr)
+        this->Template->DetachCallbacks();
+    if (this->qFounder != nullptr)
+        this->qFounder->DetachCallbacks();
     delete this->ui;
 }
 
@@ -200,15 +203,6 @@ SpeedyForm *SpeedyForm::ReleaseCallback(Query *query)
     return form;
 }
 
-void SpeedyForm::DetachCallback(Query *query)
-{
-    if (!query)
-        return;
-    query->CallbackOwner = nullptr;
-    query->SuccessCallback = nullptr;
-    query->FailureCallback = nullptr;
-}
-
 void SpeedyForm::Fail(const QString &reason, bool pageTagged)
 {
     this->busy = false;
@@ -258,7 +252,7 @@ void SpeedyForm::processTags()
         QString reason;
         if (failed)
             reason = this->Template->GetFailureReason();
-        DetachCallback(this->Template);
+        this->Template->DetachCallbacks();
         this->Template.Delete();
         if (failed)
             this->Fail(reason);

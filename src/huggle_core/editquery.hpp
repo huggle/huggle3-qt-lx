@@ -33,6 +33,8 @@ namespace Huggle
             void Process() override;
             bool IsProcessed() override;
             void Restart() override;
+            //! There is nobody else to report a failed edit after this is called, so it's going to be written to system log
+            void DetachCallbacks() override;
             bool Append = false;
             bool Prepend = false;
             bool InsertTargetToWatchlist = false;
@@ -53,6 +55,7 @@ namespace Huggle
             //! Whether the edit is minor or not
             bool Minor;
         private:
+            static void *logFailure(Query *query);
             void editPage();
             void setError(const QString& reason);
             QString originalText = "";

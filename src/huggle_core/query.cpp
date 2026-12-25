@@ -214,6 +214,13 @@ void Query::Suspend(bool enqueue)
         Query::PendingRestart.append(query);
 }
 
+void Query::DetachCallbacks()
+{
+    this->CallbackOwner = nullptr;
+    this->SuccessCallback = nullptr;
+    this->FailureCallback = nullptr;
+}
+
 qint64 Query::ExecutionTime()
 {
     if (!this->IsProcessed())
