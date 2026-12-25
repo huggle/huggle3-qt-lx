@@ -22,6 +22,7 @@
 #include <huggle_core/syslog.hpp>
 #include <huggle_core/terminalparser.hpp>
 #include <huggle_core/exception.hpp>
+#include <huggle_core/localization.hpp>
 #include <huggle_res/huggle_res.hpp>
 #include <huggle_l10n/huggle_l10n.hpp>
 #include <huggle_ui/hgapplication.hpp>
@@ -98,10 +99,16 @@ int main(int argc, char *argv[])
         if (hcfg->SystemConfig_UM)
         {
             // we start huggle in updater mode, so that it performs some updates which needs to be done in separate process
+            // Core isn't loaded in this mode, but the form needs localizations. Preferred language is not known here, because
+            // system configuration isn't loaded either, so English is all we need
+            Huggle::Localizations::HuggleLocalizations = new Huggle::Localizations();
+            Huggle::Localizations::HuggleLocalizations->LocalInit("en");
             Huggle::UpdateForm *update_form = new Huggle::UpdateForm();
             update_form->show();
             ReturnCode = a.exec();
             delete update_form;
+            delete Huggle::Localizations::HuggleLocalizations;
+            Huggle::Localizations::HuggleLocalizations = nullptr;
             return ReturnCode;
         }
 
