@@ -75,18 +75,17 @@ ReportUser::ReportUser(QWidget *parent, bool browser) : HW("reportuser", this, p
     QStringList header;
     this->tPageDiff = new QTimer(this);
     connect(this->tPageDiff, &QTimer::timeout, this, &ReportUser::OnPageDiffTimer);
-    if (!this->isBrowser)
-    {
-        // In case we are in browser mode we don't want to use this column
-        header << _l("report-include");
-    }
-    header << _l("page") <<
+    header << _l("report-include") <<
+              _l("page") <<
               _l("time") <<
               _l("link") <<
               _l("diffid");
 
     this->ui->tableWidgetEdits->setColumnCount(header.size());
     this->ui->tableWidgetEdits->setHorizontalHeaderLabels(header);
+    // In case we are in browser mode we don't want to use the first column. It must be only hidden, so that indexes of
+    // columns are same in both modes
+    this->ui->tableWidgetEdits->setColumnHidden(0, this->isBrowser);
     this->ui->tableWidgetEdits->verticalHeader()->setVisible(false);
     this->ui->tableWidgetEdits->setEditTriggers(QAbstractItemView::NoEditTriggers);
     this->isSendingMessageNow = false;
