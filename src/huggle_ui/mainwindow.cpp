@@ -2535,7 +2535,13 @@ void MainWindow::ChangeProvider(WikiSite *site, int id)
     if (!provider)
     {
         HUGGLE_ERROR("Provider not found: id " + QString::number(id));
-        return;
+        if (site->Provider != nullptr)
+            return;
+        // Every site must have some provider, the ID comes from user config, so it can be anything. It can't be verified when
+        // the config is loaded, because providers of extensions are not known by then.
+        provider = HuggleFeed::GetProviderByID(site, HUGGLE_FEED_PROVIDER_XMLRPC);
+        if (!provider)
+            throw new Huggle::Exception("There is no default provider for site " + site->Name, BOOST_CURRENT_FUNCTION);
     }
 
     if (site->Provider != nullptr)
