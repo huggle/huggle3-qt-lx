@@ -12,7 +12,6 @@
 #include <QMessageBox>
 #include <QtXml>
 #include <huggle_core/querypool.hpp>
-#include <huggle_core/generic.hpp>
 #include <huggle_core/core.hpp>
 #include <huggle_core/syslog.hpp>
 #include <huggle_core/wikisite.hpp>
@@ -68,10 +67,7 @@ void RequestProtect::Tick()
         }
         this->Timestamp = e.attribute("timestamp");
         QString PageText = e.text();
-        // make a regex out of the pattern string
-        QString regex_str = this->page->GetSite()->GetProjectConfig()->RFPP_Regex;
-        regex_str.replace("$title", this->page->PageName);
-        if (Generic::RegexExactMatch(regex_str, PageText))
+        if (this->page->GetSite()->GetProjectConfig()->IsProtectionRequested(this->page->PageName, PageText))
         {
             this->Fail(_l("reqprotection-duplicate"));
             return;

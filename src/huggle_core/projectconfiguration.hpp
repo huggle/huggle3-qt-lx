@@ -104,6 +104,13 @@ namespace Huggle
             bool ParseYAML(const QString& yaml_src, QString *reason, WikiSite *site);
             void RequestLogin();
             QString GetConfig(const QString& key, const QString& dv = "");
+            /*!
+             * \brief IsProtectionRequested checks if there already is a request to protect a page
+             * \param page_name Name of page that should be protected
+             * \param text Text of the page with requests for protection
+             * \return true if RFPP_Regex was found in the text
+             */
+            bool IsProtectionRequested(const QString& page_name, const QString& text) const;
             //! \todo This needs to be later used as a default value for user config, however it's not being ensured
             //!       this value is loaded before the user config right now
             bool AutomaticallyResolveConflicts = false;

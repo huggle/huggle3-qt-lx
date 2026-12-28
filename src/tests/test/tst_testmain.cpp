@@ -98,6 +98,8 @@ class HuggleTest : public QObject
         void testCaseQueryPoolFinishedQueryWithoutResult();
         void testCaseQueryTimeoutRetriesOnce();
         void testCaseCollectableThreadSafety();
+        void testCaseProtectionRequested_data();
+        void testCaseProtectionRequested();
         void testCaseSyslogRingLogSize();
         void testCaseSyslogRingLogThreadSafety();
         void testCaseXmlFeedSplitCharacters();
@@ -456,6 +458,36 @@ void HuggleTest::testCaseCollectableThreadSafety()
     query->DecRef();
     QVERIFY(!query->HasSomeConsumers());
     QVERIFY(query->SafeDelete());
+}
+
+void HuggleTest::testCaseProtectionRequested_data()
+{
+    QTest::addColumn<QString>("regex");
+    QTest::addColumn<QString>("request");
+    // These are used by various wikis
+    QTest::newRow("whole text") << ".*\\{\\{\\s*l[au]\\s*\\|\\s*$title\\s*\\}\\}.*" << "==== {{la|$title}} ====";
+    QTest::newRow("new line on end") << ".*\\{\\{\\s*l[au]\\s*\\|\\s*$title\\s*\\}\\}.*\n" << "==== {{la|$title}} ====";
+    QTest::newRow("request only") << "===\\s*\\[\\[$title\\]\\]\\s*===\n" << "=== [[$title]] ===";
+}
+
+void HuggleTest::testCaseProtectionRequested()
+{
+    QFETCH(QString, regex);
+    QFETCH(QString, request);
+    Huggle::ProjectConfiguration config("test");
+    config.RFPP_Regex = regex;
+    foreach (QString title, QStringList() << "Test" << "Test (film)" << "C++" << "Who? $1.00 [a|b]" << QString::fromUtf8("\xD0\x9C\xD0\xBE"))
+    {
+        const QString other = "Introduction\n\n" + QString(request).replace("$title", "Something else") + "\nreason\n\n";
+        const QString text = QString(request).replace("$title", title);
+        QVERIFY2(config.IsProtectionRequested(title, other + text), qPrintable(title));
+        QVERIFY2(config.IsProtectionRequested(title, other + text + "\nreason\n\n" + other), qPrintable(title));
+        QVERIFY2(!config.IsProtectionRequested(title, other), qPrintable(title));
+    }
+    // Characters in the title have no special meaning
+    QVERIFY(!config.IsProtectionRequested("Te.t", QString(request).replace("$title", "Test")));
+    config.RFPP_Regex = "";
+    QVERIFY(!config.IsProtectionRequested("Test", "Test"));
 }
 
 void HuggleTest::testCaseSyslogRingLogSize()

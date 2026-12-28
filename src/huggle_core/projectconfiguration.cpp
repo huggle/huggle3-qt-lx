@@ -902,6 +902,21 @@ QString ProjectConfiguration::GetConfig(const QString& key, const QString& dv)
     return value;
 }
 
+bool ProjectConfiguration::IsProtectionRequested(const QString& page_name, const QString& text) const
+{
+    // Projects often define the regex as a multi-line string in YAML, so it ends with a new line that isn't part of it
+    QString regex = this->RFPP_Regex.trimmed();
+    if (regex.isEmpty())
+        return false;
+    regex.replace("$title", HREGEX_TYPE::escape(page_name));
+    // Some projects define a regex that matches just the request and not whole text, so we need to look for it anywhere
+#ifdef QT6_BUILD
+    return QRegularExpression(regex, QRegularExpression::DotMatchesEverythingOption).match(text).hasMatch();
+#else
+    return QRegExp(regex).indexIn(text) >= 0;
+#endif
+}
+
 void ProjectConfiguration::Sanitize()
 {
     if (this->ReportAIV.size() == 0)
