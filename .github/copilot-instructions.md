@@ -12,21 +12,21 @@ Huggle 3 is a C++/Qt-based anti-vandalism tool for Wikipedia and MediaWiki sites
 - **huggle_l10n**: Localization/translation files
 
 ### Key Classes and Patterns
-- `WikiEdit`: Central entity representing page changes with 3-stage lifecycle (None → Processed → Postprocessed)
+- `WikiEdit`: Central entity representing page changes with 3-stage lifecycle (`StatusNone` → `StatusPreProcessed` → `StatusProcessed`)
 - `Core::HuggleCore`: Global singleton controlling GC, extensions, configuration
 - `QueryPool` (HGQP): Manages asynchronous MediaWiki API calls
-- All classes inherit from `Collectable` for custom garbage collection
-- Thread-safe smart pointers (`collectable_smartptr`) instead of raw pointers
+- `Collectable`: Base class of reference counted objects managed by custom garbage collector, for example `WikiEdit`, `Query` (and all queries derived from it), `Message` and `HistoryItem`. Other classes, such as `WikiPage`, `WikiUser` or `WikiSite`, are not collectable and have a regular owner
+- `Collectable_SmartPtr<T>` (`collectable_smartptr.hpp`): Holds a reference to a collectable object, use it instead of raw pointers
 
 ### Extension System
-Extensions run in separate domains and use hook-based communication:
+Extensions are shared libraries loaded into the Huggle process, they communicate with it using hooks:
 ```cpp
 // Extension hooks are called through Hooks namespace
 Hooks::EditAfterPreProcess(edit);  // Calls all registered extensions + scripts
 
 // Extensions implement iExtension interface
-class MyExtension : public iExtension {
-    bool Hook_EditPreProcess(void* edit) override;
+class MyExtension : public QObject, public Huggle::iExtension {
+    void Hook_EditPreProcess(void *edit) override;
 };
 ```
 
@@ -53,9 +53,9 @@ cd release && make
 ### Project-Specific Conventions
 
 #### Memory Management
-- Use `collectable_smartptr<T>` for shared object references
-- All major objects inherit from `Collectable` for GC tracking
-- Manual `delete` calls use `HUGGLE_CLEAR_PQ_LIST()` macro for lists
+- Use `Collectable_SmartPtr<T>` for shared references to collectable objects
+- Never `delete` a collectable object that something else may be using, release your reference (`DecRef()`, `UnregisterConsumer()`) and let the GC delete it
+- Lists of raw pointers to objects that are not collectable can be deleted with `HUGGLE_CLEAR_PQ_LIST()` macro
 
 #### Logging & Debugging  
 ```cpp
@@ -66,17 +66,17 @@ HUGGLE_DEBUG("Debug info", verbosity_level);
 ```
 
 #### Localization System
-Huggle uses XML-based localization files stored in `src/huggle_l10n/Localization/` and `src/Localization/`:
+Huggle uses XML-based localization files stored in `src/huggle_l10n/Localization/` (`src/Localization` is just a symlink to it):
 ```cpp
 // Use _l() function for all user-facing strings
-UiGeneric::pMessageBox(this, _l("main-title"), _l("main-message"));
+UiGeneric::pMessageBox(this, _l("error"), _l("no-projects-defined-in-list"));
 
 // With parameters (use $1, $2, etc. in XML)
-Syslog::HuggleLogs->Log(_l("main-stat", edits_count, reverts_count));
+UiGeneric::pMessageBox(this, _l("error"), _l("block-fail", reason), MessageBoxStyleError);
 ```
 
 **Adding new localizations:**
-1. Add string to `src/huggle_l10n/Localization/en.xml` and `src/Localization/en.xml`:
+1. Add string to `src/huggle_l10n/Localization/en.xml`, and its description for translators to `qqq.xml` in the same folder. Don't edit other languages, they are updated from translatewiki.net:
    ```xml
    <string name="main-new-message">Your message here with $1 parameter</string>
    ```
@@ -106,13 +106,16 @@ Code must support both Qt5 and Qt6:
 
 ### Hook System for Extensions & Scripts
 Hook IDs are defined in `script.hpp`:
-- `HUGGLE_SCRIPT_HOOK_EDIT_PRE_PROCESS` - Before edit processing
-- `HUGGLE_SCRIPT_HOOK_EDIT_POST_PROCESS` - After edit processing  
-- `HUGGLE_SCRIPT_HOOK_EDIT_ON_REVERT` - When edit is reverted
+- `HUGGLE_SCRIPT_HOOK_EDIT_BEFORE_PRE_PROCESS` (`edit_before_pre_process`) - Before edit is pre-processed, return false to ignore the edit
+- `HUGGLE_SCRIPT_HOOK_EDIT_PRE_PROCESS` (`edit_after_pre_process`) - After edit is pre-processed
+- `HUGGLE_SCRIPT_HOOK_EDIT_POST_PROCESS` (`edit_post_process`) - After edit is post-processed
+- `HUGGLE_SCRIPT_HOOK_EDIT_ON_REVERT` (`edit_on_revert`) - When edit is reverted
+
+Names used by scripts are translated to these IDs in `Script::GetHookID()`.
 
 JavaScript extensions register hooks:
 ```javascript
-huggle.register_hook("edit_pre_process", "myFunction");
+huggle.register_hook("edit_after_pre_process", "myFunction");
 ```
 
 ### MediaWiki Integration Patterns
@@ -122,8 +125,9 @@ huggle.register_hook("edit_pre_process", "myFunction");
 - Namespace handling uses `MEDIAWIKI_DEFAULT_NS_*` constants
 
 ### Thread Safety Notes
-- `WikiEdit_ProcessorThread` handles edit postprocessing asynchronously
+- `WikiEdit_ProcessorThread` calculates score of edits asynchronously, this is the last step of their post-processing
 - Use `HMUTEX_TYPE` locks for thread-safe operations
-- Extensions run in separate threads/domains
+- Extensions and scripts run in the main thread, they have no thread of their own. The only exception is `Hook_EditBeforeScore`, which is called from `WikiEdit_ProcessorThread`, so it must not touch UI or anything else that is not thread safe
+- Garbage collector runs only in the main thread
 
 When modifying core logic, always consider the extension hook points and ensure backward compatibility with the plugin architecture.
