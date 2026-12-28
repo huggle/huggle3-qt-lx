@@ -798,7 +798,9 @@ void WikiEdit_ProcessorThread::run()
         int e=0;
         while (e<WikiEdit_ProcessorThread::PendingEdits.count())
         {
-            this->Process(PendingEdits.at(e));
+            // Don't process the rest of edits when huggle is being terminated, because shutdown is waiting for this thread
+            if (Core::IsRunning())
+                this->Process(PendingEdits.at(e));
             PendingEdits.at(e)->UnregisterConsumer(HUGGLECONSUMER_PROCESSOR);
             ++e;
         }

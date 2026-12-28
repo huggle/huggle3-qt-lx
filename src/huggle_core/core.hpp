@@ -14,6 +14,7 @@
 #include "definitions.hpp"
 #include <QList>
 #include <QDateTime>
+#include <atomic>
 
 namespace Huggle
 {
@@ -110,11 +111,15 @@ namespace Huggle
             //! Garbage collector
             Huggle::GC *gc;
         private:
-            static CoreState coreState;
+            //! This is read by other threads as well
+            static std::atomic<CoreState> coreState;
+
+            //! Wait for the edit processor to finish and delete it, core must not be in running state when this is called
+            void stopProcessorThread();
 
             //! This is a post-processor for edits
             WikiEdit_ProcessorThread *processorThread;
-            ExceptionHandler *exceptionHandler;
+            ExceptionHandler *exceptionHandler = nullptr;
             bool loaded = false;
     };
 }

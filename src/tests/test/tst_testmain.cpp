@@ -107,9 +107,7 @@ class TestXmlRcs
     public:
         TestXmlRcs() : site("test", "test.wikipedia")
         {
-            // This is never deleted, because destructor of core can only be used after Init()
-            if (!Huggle::Core::HuggleCore)
-                Huggle::Core::HuggleCore = new Huggle::Core();
+            Huggle::Core::HuggleCore = &this->core;
             Huggle::QueryPool::HugglePool = &this->queryPool;
             this->site.XmlRcsName = "test.wikipedia.org";
             // These are deleted by site
@@ -123,6 +121,7 @@ class TestXmlRcs
         ~TestXmlRcs()
         {
             Huggle::QueryPool::HugglePool = nullptr;
+            Huggle::Core::HuggleCore = nullptr;
         }
 
         //! Wait for the provider to connect and subscribe, returns server side of the connection
@@ -144,6 +143,7 @@ class TestXmlRcs
                            "\" user=\"" + user + "\" summary=\"test\" timestamp=\"1400000000\"></edit>\n").toUtf8();
         }
 
+        Huggle::Core core;
         Huggle::QueryPool queryPool;
         Huggle::WikiSite site;
         QTcpServer server;

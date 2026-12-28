@@ -16,6 +16,7 @@
 #include <QApplication>
 #include <QStringList>
 #include <QString>
+#include <iostream>
 #include <huggle_core/apiquery.hpp>
 #include <huggle_core/configuration.hpp>
 #include <huggle_core/core.hpp>
@@ -39,8 +40,13 @@
 
 int Fatal(Huggle::Exception *fail)
 {
-    Huggle::Syslog::HuggleLogs->ErrorLog("FATAL: Unhandled exception occurred, description: " + fail->Message
-                                         + "\nSource: " + fail->Source + "\nStack: " + fail->StackTrace);
+    QString message = "FATAL: Unhandled exception occurred, description: " + fail->Message
+                      + "\nSource: " + fail->Source + "\nStack: " + fail->StackTrace;
+    // Syslog needs configuration, both may not exist if this happened too early or during shutdown
+    if (Huggle::Syslog::HuggleLogs && Huggle::Configuration::HuggleConfiguration)
+        Huggle::Syslog::HuggleLogs->ErrorLog(message);
+    else
+        std::cerr << message.toStdString() << std::endl;
     delete Huggle::Core::HuggleCore;
     Huggle::Exception::ExitBreakpad();
     return fail->ErrorCode;

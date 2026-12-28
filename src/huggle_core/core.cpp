@@ -26,7 +26,6 @@
 #include "iextension.hpp"
 #include "localization.hpp"
 #include "hooks.hpp"
-#include "sleeper.hpp"
 #include "resources.hpp"
 #include "query.hpp"
 #include "querypool.hpp"
@@ -40,7 +39,7 @@
 using namespace Huggle;
 
 // definitions
-Core::CoreState Core::coreState = Core::CoreState::Initializing;
+std::atomic<Core::CoreState> Core::coreState(Core::CoreState::Initializing);
 Core    *Core::HuggleCore = nullptr;
 
 void Core::Init()
@@ -136,8 +135,9 @@ Core::Core()
 Core::~Core()
 {
     Core::coreState = CoreState::Terminated;
+    // This is needed in case that core is being deleted without shutdown, for example because of unhandled exception
+    this->stopProcessorThread();
     delete this->gc;
-    delete this->processorThread;
     delete this->exceptionHandler;
 }
 
@@ -328,6 +328,10 @@ void Core::Shutdown()
 
     // Now we can shutdown whole huggle
     Core::coreState = CoreState::ShuttingDown;
+    // Edit processor is using extensions, configuration and pretty much everything else that is going to be deleted here,
+    // so it must finish before we touch any of that
+    Syslog::HuggleLogs->Log("SHUTDOWN: waiting for other threads to finish");
+    this->stopProcessorThread();
     // We need to disable all extensions first
     Hooks::Shutdown();
     foreach (WikiSite *site, Configuration::HuggleConfiguration->Projects)
@@ -335,11 +339,6 @@ void Core::Shutdown()
         if (site->Provider && site->Provider->IsWorking())
             site->Provider->Stop();
     }
-    // Grace time for subthreads to finish
-    Syslog::HuggleLogs->Log("SHUTDOWN: giving a gracetime to other threads to finish");
-    Sleeper::msleep(200);
-    if (this->processorThread->isRunning())
-        this->processorThread->exit();
 
     // We need to make a copy of list here, because calling delete would remove the pointer from original list
     // that could cause some issues.
@@ -376,6 +375,16 @@ void Core::Shutdown()
     delete Events::Global;
     Events::Global = nullptr;
     QCoreApplication::quit();
+}
+
+void Core::stopProcessorThread()
+{
+    if (!this->processorThread)
+        return;
+    // The thread has no event loop, it checks the state of core and finishes on its own
+    this->processorThread->wait();
+    delete this->processorThread;
+    this->processorThread = nullptr;
 }
 
 void Core::TestLanguages()
