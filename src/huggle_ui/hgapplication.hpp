@@ -20,8 +20,15 @@ namespace Huggle
     class HUGGLE_EX_UI HgApplication : public QApplication
     {
         public:
-            HgApplication(int& argc, char** argv) : QApplication(argc, argv) {}
+            HgApplication(int& argc, char** argv);
             bool notify(QObject* receiver, QEvent* event);
+#ifdef HUGGLE_MACX
+        private:
+            //! Called instead of catch blocks for exceptions that can't get through Qt, never returns
+            [[noreturn]] static void onTerminate();
+            //! Delivers event while the window with fatal exception is open, nothing else than that window may run
+            bool notifyFatal(QObject *receiver, QEvent *event);
+#endif
     };
 }
 

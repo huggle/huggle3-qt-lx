@@ -36,7 +36,11 @@ namespace Huggle
             Q_OBJECT
 
         public:
-            explicit ExceptionWindow(Exception *e);
+            /*!
+             * \param e Exception to show
+             * \param can_continue If false the only thing user can do is to kill huggle
+             */
+            explicit ExceptionWindow(Exception *e, bool can_continue = true);
             ~ExceptionWindow() override;
 
         private slots:

@@ -222,6 +222,7 @@
   <string name="exception-source">Source: $1</string>
   <string name="exception-stack-trace">Stack trace:</string>
   <string name="exception-system-log">System log</string>
+  <string name="exception-unrecoverable">It is not possible to recover from this problem, Huggle has to be closed.</string>
   <string name="historyform-no-info">No edit info</string>
   <string name="historyform-title">History</string>
   <string name="historyform-retrieve-history">Retrieve history</string>

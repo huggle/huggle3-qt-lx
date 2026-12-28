@@ -18,7 +18,7 @@
 
 using namespace Huggle;
 
-ExceptionWindow::ExceptionWindow(Exception *e) : ui(new Ui::ExceptionWindow)
+ExceptionWindow::ExceptionWindow(Exception *e, bool can_continue) : ui(new Ui::ExceptionWindow)
 {
     this->ui->setupUi(this);
     QString hr;
@@ -26,7 +26,14 @@ ExceptionWindow::ExceptionWindow(Exception *e) : ui(new Ui::ExceptionWindow)
         hr = Huggle::Syslog::HuggleLogs->RingLogToText();
     else
         hr = "not available (nullptr)";
-    this->ui->textEdit->setText(_l("exception-text-1") +
+    QString note;
+    if (!can_continue)
+    {
+        note = _l("exception-unrecoverable") + "\n\n";
+        this->ui->recoverButton->setEnabled(false);
+        this->ui->shutdownButton->setEnabled(false);
+    }
+    this->ui->textEdit->setText(note + _l("exception-text-1") +
                           "https://phabricator.wikimedia.org/maniphest/task/create/?projects=Huggle\n\n\n\n" +
                           _l("exception-details") + "\n============================\n" +
                           _l("exception-error-code", QString::number(e->ErrorCode)) + "\n" +
