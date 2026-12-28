@@ -119,6 +119,8 @@ namespace Huggle
         protected:
             //! Ring log is a buffer that contains system messages
             QList<HuggleLog_Line> RingLog;
+            //! Needs to be locked for every access to ring log, because logs are written by multiple threads
+            HMUTEX_TYPE *lRingLog;
             //! Everytime we write to a file we need to lock this
             HMUTEX_TYPE *WriterLock;
     };

@@ -24,9 +24,11 @@ Syslog::Syslog()
 #ifdef QT6_BUILD
     this->WriterLock = new QRecursiveMutex();
     this->lUnwrittenLogs = new QRecursiveMutex();
+    this->lRingLog = new QRecursiveMutex();
 #else
     this->WriterLock = new QMutex(QMutex::Recursive);
     this->lUnwrittenLogs = new QMutex(QMutex::Recursive);
+    this->lRingLog = new QMutex(QMutex::Recursive);
 #endif
 #ifndef HUGGLE_SDK
     this->EnableLogWriteBuffer = true;
@@ -37,6 +39,7 @@ Syslog::Syslog()
 
 Syslog::~Syslog()
 {
+    delete this->lRingLog;
     delete this->lUnwrittenLogs;
     delete this->WriterLock;
 }
@@ -90,42 +93,37 @@ void Syslog::WarningLog(const QString &Message, bool TerminalOnly)
 
 QString Syslog::RingLogToText()
 {
-    int i = 0;
+    const QList<HuggleLog_Line> logs = this->RingLogToList();
     QString text = "";
-    while (i<this->RingLog.size())
-    {
-        text = this->RingLog.at(i).Date + ": " + this->RingLog.at(i).Text + "\n" + text;
-        i++;
-    }
+    for (const HuggleLog_Line& line : logs)
+        text = line.Date + ": " + line.Text + "\n" + text;
     return text;
 }
 
 QStringList Syslog::RingLogToQStringList()
 {
+    const QList<HuggleLog_Line> logs = this->RingLogToList();
     QStringList list;
-    int i = 0;
-    while (i<this->RingLog.size())
-    {
-        QString text = this->RingLog.at(i).Date + ": " + this->RingLog.at(i).Text;
-        list.append(text);
-        i++;
-    }
+    for (const HuggleLog_Line& line : logs)
+        list.append(line.Date + ": " + line.Text);
     return list;
 }
 
 void Syslog::InsertToRingLog(const HuggleLog_Line& line)
 {
-    if (this->RingLog.size()+1 > Huggle::Configuration::HuggleConfiguration->SystemConfig_RingLogMaxSize)
-    {
-        this->RingLog.removeAt(0);
-    }
+    this->lRingLog->lock();
     this->RingLog.append(line);
+    while (!this->RingLog.isEmpty() && this->RingLog.size() > Huggle::Configuration::HuggleConfiguration->SystemConfig_RingLogMaxSize)
+        this->RingLog.removeFirst();
+    this->lRingLog->unlock();
 }
 
 QList<HuggleLog_Line> Syslog::RingLogToList()
 {
-    QList<HuggleLog_Line> list;
-    list << this->RingLog;
+    // The copy is cheap because of implicit sharing, so the lock is not held for long
+    this->lRingLog->lock();
+    QList<HuggleLog_Line> list = this->RingLog;
+    this->lRingLog->unlock();
     return list;
 }
 

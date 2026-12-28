@@ -30,6 +30,7 @@
 #include <huggle_core/query.hpp>
 #include <huggle_core/querypool.hpp>
 #include <huggle_core/events.hpp>
+#include <huggle_core/syslog.hpp>
 #include <huggle_core/apiqueryresult.hpp>
 #include <huggle_core/wikiutil.hpp>
 #include <yaml-cpp/yaml.h>
@@ -97,6 +98,8 @@ class HuggleTest : public QObject
         void testCaseQueryPoolFinishedQueryWithoutResult();
         void testCaseQueryTimeoutRetriesOnce();
         void testCaseCollectableThreadSafety();
+        void testCaseSyslogRingLogSize();
+        void testCaseSyslogRingLogThreadSafety();
         void testCaseXmlFeedSplitCharacters();
         void testCaseXmlFeedStopDisconnects();
 };
@@ -453,6 +456,58 @@ void HuggleTest::testCaseCollectableThreadSafety()
     query->DecRef();
     QVERIFY(!query->HasSomeConsumers());
     QVERIFY(query->SafeDelete());
+}
+
+void HuggleTest::testCaseSyslogRingLogSize()
+{
+    const int original_size = hcfg->SystemConfig_RingLogMaxSize;
+    Huggle::Syslog log;
+    hcfg->SystemConfig_RingLogMaxSize = 3;
+    for (int i = 1; i <= 5; i++)
+        log.InsertToRingLog(Huggle::HuggleLog_Line(QString::number(i), "date"));
+    QCOMPARE(log.RingLogToQStringList(), QStringList() << "date: 3" << "date: 4" << "date: 5");
+    // Newest line goes first here
+    QCOMPARE(log.RingLogToText(), QString("date: 5\ndate: 4\ndate: 3\n"));
+    // The size can change when configuration is loaded
+    hcfg->SystemConfig_RingLogMaxSize = 2;
+    log.InsertToRingLog(Huggle::HuggleLog_Line("6", "date"));
+    QCOMPARE(log.RingLogToQStringList(), QStringList() << "date: 5" << "date: 6");
+    hcfg->SystemConfig_RingLogMaxSize = 0;
+    log.InsertToRingLog(Huggle::HuggleLog_Line("7", "date"));
+    log.InsertToRingLog(Huggle::HuggleLog_Line("8", "date"));
+    QVERIFY(log.RingLogToList().isEmpty());
+    hcfg->SystemConfig_RingLogMaxSize = original_size;
+}
+
+void HuggleTest::testCaseSyslogRingLogThreadSafety()
+{
+    const int original_size = hcfg->SystemConfig_RingLogMaxSize;
+    hcfg->SystemConfig_RingLogMaxSize = 50;
+    Huggle::Syslog log;
+    QList<QThread*> threads;
+    for (int id = 0; id < 4; id++)
+    {
+        threads.append(QThread::create([&log]()
+        {
+            for (int i = 0; i < 5000; i++)
+                log.InsertToRingLog(Huggle::HuggleLog_Line("text", "date"));
+        }));
+    }
+    foreach (QThread *thread, threads)
+        thread->start();
+    bool valid = true;
+    for (int i = 0; i < 500; i++)
+    {
+        if (log.RingLogToList().size() > 50 || log.RingLogToQStringList().size() > 50)
+            valid = false;
+        log.RingLogToText();
+    }
+    foreach (QThread *thread, threads)
+        thread->wait();
+    qDeleteAll(threads);
+    hcfg->SystemConfig_RingLogMaxSize = original_size;
+    QVERIFY(valid);
+    QCOMPARE(log.RingLogToQStringList().count("date: text"), 50);
 }
 
 void HuggleTest::testCaseXmlFeedSplitCharacters()
