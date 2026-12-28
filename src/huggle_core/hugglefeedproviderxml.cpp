@@ -125,6 +125,9 @@ void HuggleFeedProviderXml::Stop()
     this->pinger->stop();
     this->isWorking = false;
     this->isPaused = false;
+    // Data from this connection must not be mixed with data from the next one
+    this->bufferedLines.clear();
+    this->bufferedPart.clear();
 }
 
 bool HuggleFeedProviderXml::ContainsEdit()
@@ -175,36 +178,20 @@ void HuggleFeedProviderXml::OnReceive()
     if (!this->networkSocket)
         throw new Huggle::NullPointerException("this->NetworkSocket", BOOST_CURRENT_FUNCTION);
     QByteArray incoming_data = this->networkSocket->readAll();
-    QString data(incoming_data);
     // when there is no data we can quit this
-    if (data.isEmpty())
+    if (incoming_data.isEmpty())
         return;
 
     this->bytesRcvd += static_cast<unsigned long long>(incoming_data.length());
 
-    if (!this->bufferedPart.isEmpty())
-        data = this->bufferedPart + data;
-
-    if (data.contains("\n"))
-    {
-        this->bufferedPart.clear();
-        if (data.endsWith("\n"))
-        {
-            // we received whole block of lines
-            this->bufferedLines = data.split("\n");
-        } else
-        {
-            QStringList lines = data.split("\n");
-            // last line is has not yet finished
-            this->bufferedPart = lines.last();
-            lines.removeLast();
-            this->bufferedLines = lines;
-        }
-        this->processBufs();
-        return;
-    }
-
-    this->bufferedPart = data;
+    // Data can be split anywhere, even in the middle of a multi-byte character, so only complete lines can be converted to QString
+    this->bufferedPart += incoming_data;
+    QList<QByteArray> lines = this->bufferedPart.split('\n');
+    // last line has not finished yet, it's empty in case we received whole block of lines
+    this->bufferedPart = lines.takeLast();
+    foreach (const QByteArray &line, lines)
+        this->bufferedLines.append(QString::fromUtf8(line));
+    this->processBufs();
 }
 
 void HuggleFeedProviderXml::OnConnect()

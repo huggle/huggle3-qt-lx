@@ -12,6 +12,10 @@
 #include <QThread>
 #include <iostream>
 #include <QtTest>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <huggle_core/core.hpp>
+#include <huggle_core/hugglefeedproviderxml.hpp>
 #include <huggle_core/huggleparser.hpp>
 #include <huggle_core/hugglequeuefilter.hpp>
 #include <huggle_core/userconfiguration.hpp>
@@ -93,6 +97,55 @@ class HuggleTest : public QObject
         void testCaseQueryPoolFinishedQueryWithoutResult();
         void testCaseQueryTimeoutRetriesOnce();
         void testCaseCollectableThreadSafety();
+        void testCaseXmlFeedSplitCharacters();
+};
+
+//! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
+class TestXmlRcs
+{
+    public:
+        TestXmlRcs() : site("test", "test.wikipedia")
+        {
+            // This is never deleted, because destructor of core can only be used after Init()
+            if (!Huggle::Core::HuggleCore)
+                Huggle::Core::HuggleCore = new Huggle::Core();
+            Huggle::QueryPool::HugglePool = &this->queryPool;
+            this->site.XmlRcsName = "test.wikipedia.org";
+            // These are deleted by site
+            this->site.ProjectConfig = new Huggle::ProjectConfiguration("test");
+            this->site.UserConfig = new Huggle::UserConfiguration();
+            this->server.listen(QHostAddress::LocalHost);
+            hcfg->GlobalConfig_Xmlrcs = "127.0.0.1";
+            hcfg->GlobalConfig_XmlrcsPort = this->server.serverPort();
+        }
+
+        ~TestXmlRcs()
+        {
+            Huggle::QueryPool::HugglePool = nullptr;
+        }
+
+        //! Wait for the provider to connect and subscribe, returns server side of the connection
+        QTcpSocket *Accept()
+        {
+            if (!QTest::qWaitFor([this]() { return this->server.hasPendingConnections(); }))
+                return nullptr;
+            QTcpSocket *client = this->server.nextPendingConnection();
+            if (!QTest::qWaitFor([client]() { return client->canReadLine(); }))
+                return nullptr;
+            if (client->readLine() != "S test.wikipedia.org\n")
+                return nullptr;
+            return client;
+        }
+
+        static QByteArray GetEdit(const QString &title, const QString &user)
+        {
+            return QString("<edit type=\"edit\" server_name=\"test.wikipedia.org\" revid=\"2\" oldid=\"1\" title=\"" + title +
+                           "\" user=\"" + user + "\" summary=\"test\" timestamp=\"1400000000\"></edit>\n").toUtf8();
+        }
+
+        Huggle::QueryPool queryPool;
+        Huggle::WikiSite site;
+        QTcpServer server;
 };
 
 HuggleTest::HuggleTest()
@@ -401,6 +454,51 @@ void HuggleTest::testCaseCollectableThreadSafety()
     QVERIFY(query->SafeDelete());
 }
 
+void HuggleTest::testCaseXmlFeedSplitCharacters()
+{
+    // "Moskva" and "Ivan" in Russian
+    const QString title = QString::fromUtf8("\xD0\x9C\xD0\xBE\xD1\x81\xD0\xBA\xD0\xB2\xD0\xB0");
+    const QString user = QString::fromUtf8("\xD0\x98\xD0\xB2\xD0\xB0\xD0\xBD");
+    TestXmlRcs rcs;
+    Huggle::HuggleFeedProviderXml feed(&rcs.site);
+    QVERIFY(feed.Start());
+    QTcpSocket *client = rcs.Accept();
+    QVERIFY(client != nullptr);
+
+    // Split the data in the middle of first letter of the title
+    const QByteArray data = TestXmlRcs::GetEdit(title, user);
+    const int split = static_cast<int>(data.indexOf(title.toUtf8())) + 1;
+    client->write(data.left(split));
+    QTRY_COMPARE(feed.GetBytesReceived(), static_cast<unsigned long long>(split));
+    QVERIFY(!feed.ContainsEdit());
+    // One read can also contain the rest of a line followed by other lines, the last one being incomplete
+    const QByteArray rest = data.mid(split) + TestXmlRcs::GetEdit("Second", user) + "<edit type=";
+    client->write(rest);
+    QTRY_COMPARE(feed.GetBytesReceived(), static_cast<unsigned long long>(split + rest.size()));
+
+    Huggle::WikiEdit *edit = feed.RetrieveEdit();
+    QVERIFY(edit != nullptr);
+    QCOMPARE(edit->Page->PageName, title);
+    QCOMPARE(edit->User->Username, user);
+    edit->DecRef();
+    edit = feed.RetrieveEdit();
+    QVERIFY(edit != nullptr);
+    QCOMPARE(edit->Page->PageName, QString("Second"));
+    edit->DecRef();
+    QVERIFY(!feed.ContainsEdit());
+
+    // Incomplete line from previous connection must not be used after restart
+    QVERIFY(feed.Restart());
+    client = rcs.Accept();
+    QVERIFY(client != nullptr);
+    client->write(TestXmlRcs::GetEdit(title, user));
+    QTRY_COMPARE(feed.GetBytesReceived(), static_cast<unsigned long long>(split + rest.size() + data.size()));
+    edit = feed.RetrieveEdit();
+    QVERIFY(edit != nullptr);
+    QCOMPARE(edit->Page->PageName, title);
+    edit->DecRef();
+}
+
 void HuggleTest::testCaseTerminalParser()
 {
     QStringList list;
@@ -489,6 +587,7 @@ void HuggleTest::testCaseWikiPage()
     delete page1_talk;
 }
 
-QTEST_APPLESS_MAIN(HuggleTest)
+// Sockets need an event loop
+QTEST_GUILESS_MAIN(HuggleTest)
 
 #include "tst_testmain.moc"

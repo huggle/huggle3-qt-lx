@@ -13,6 +13,7 @@
 
 #include "definitions.hpp"
 
+#include <QByteArray>
 #include <QStringList>
 #include <QString>
 #include <QMutex>
@@ -55,7 +56,8 @@ namespace Huggle
             void insertEdit(WikiEdit *edit);
             void processBufs();
             QStringList bufferedLines;
-            QString bufferedPart;
+            //! Raw data of last line, which wasn't fully received yet
+            QByteArray bufferedPart;
             QDateTime lastPong;
             QString lastError = "No error";
             bool isConnected = false;
