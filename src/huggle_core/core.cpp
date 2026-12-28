@@ -374,7 +374,9 @@ void Core::Shutdown()
     Resources::Uninit();
     delete Events::Global;
     Events::Global = nullptr;
-    QCoreApplication::quit();
+    // Don't use quit() here, in Qt6 it closes all windows first and they would need the objects that were just deleted, any of
+    // them could also refuse to close and cancel it
+    QCoreApplication::exit(0);
 }
 
 void Core::stopProcessorThread()

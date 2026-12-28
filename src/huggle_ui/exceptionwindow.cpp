@@ -14,6 +14,7 @@
 #include <huggle_core/exception.hpp>
 #include "ui_exceptionwindow.h"
 #include "exceptionwindow.hpp"
+#include "mainwindow.hpp"
 
 using namespace Huggle;
 
@@ -51,5 +52,8 @@ void ExceptionWindow::on_killButton_clicked()
 
 void ExceptionWindow::on_shutdownButton_clicked()
 {
+    // Main window must not do anything when core is terminated
+    if (MainWindow::HuggleMain)
+        MainWindow::HuggleMain->ShutdownForm();
     Core::HuggleCore->Shutdown();
 }

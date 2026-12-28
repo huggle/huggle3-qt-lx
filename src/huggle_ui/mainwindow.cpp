@@ -384,6 +384,8 @@ MainWindow::~MainWindow()
             site->Provider = nullptr;
     }
     qDeleteAll(this->huggleFeeds);
+    if (MainWindow::HuggleMain == this)
+        MainWindow::HuggleMain = nullptr;
 }
 
 void MainWindow::DisplayReportUserWindow(WikiUser *User)
@@ -674,6 +676,12 @@ void MainWindow::RevertAgf(bool only)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (!Core::IsRunning())
+    {
+        // Core was already terminated, there is nothing to save and configuration doesn't exist anymore
+        event->accept();
+        return;
+    }
     if (this->ShuttingDown)
     {
         event->ignore();
@@ -800,13 +808,14 @@ void MainWindow::ShowToolTip(const QString& text)
 
 void MainWindow::ShutdownForm()
 {
+    this->deleteLater();
+    this->close();
+    // This must be done after close(), because that starts the regular shutdown, which has its own timer
     if (this->wlt)
         this->wlt->stop();
     this->tStatusBarRefreshTimer->stop();
     this->generalTimer->stop();
     this->tCheck->stop();
-    this->deleteLater();
-    this->close();
 }
 
 QLabel *MainWindow::CreateStatusBarLabel(const QString& text)
