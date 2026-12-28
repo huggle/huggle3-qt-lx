@@ -51,7 +51,7 @@ jobs:
 
   test-sanitizers:
     name: Unit tests (debug, sanitizers)
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +59,7 @@ jobs:
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.9.2'
-          arch: clang_64
+          arch: linux_gcc_64
           modules: 'qtwebchannel qtwebengine qtmultimedia qtpositioning qtserialport'
           cache: true
       - name: Build and test
