@@ -24,6 +24,9 @@
 #include <stdlib.h>
 #include <unistd.h>
 static QString Breakpad_DumpPath = "/tmp";
+#elif defined HUGGLE_MACX
+#include <execinfo.h>
+#include <stdlib.h>
 #elif defined HUGGLE_WIN
     // windows code goes here
 #include <windows.h>
@@ -122,7 +125,7 @@ void Exception::ThrowSoftException(const QString &text, const QString &source)
 QString Exception::GetCurrentStackTrace()
 {
     QString result;
-#if defined(__linux__) && !defined(HUGGLE_ANDROID)
+#if (defined(__linux__) && !defined(HUGGLE_ANDROID)) || defined(HUGGLE_MACX)
     result = "";
     void *array[HUGGLE_STACK];
     unsigned int i;

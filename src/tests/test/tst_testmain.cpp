@@ -30,6 +30,7 @@
 #include <huggle_core/query.hpp>
 #include <huggle_core/querypool.hpp>
 #include <huggle_core/events.hpp>
+#include <huggle_core/exception.hpp>
 #include <huggle_core/syslog.hpp>
 #include <huggle_core/apiqueryresult.hpp>
 #include <huggle_core/wikiutil.hpp>
@@ -94,6 +95,7 @@ class HuggleTest : public QObject
         void testCaseVersionComparison();
         void testCaseGenerics();
         void testCaseWikiPage();
+        void testCaseStackTrace();
         void testCasePageFounderResult();
         void testCaseQueryPoolFinishedQueryWithoutResult();
         void testCaseQueryTimeoutRetriesOnce();
@@ -717,6 +719,16 @@ void HuggleTest::testCaseWikiPage()
     delete page2_talk;
     delete page1;
     delete page1_talk;
+}
+
+void HuggleTest::testCaseStackTrace()
+{
+#if (defined(__linux__) && !defined(HUGGLE_ANDROID)) || defined(HUGGLE_MACX)
+    Huggle::Exception ex("test", "test");
+    QVERIFY2(ex.StackTrace.contains("Exception"), QString("Unexpected stack trace: " + ex.StackTrace).toUtf8().data());
+#else
+    QSKIP("Content of stack trace is not verified on this system");
+#endif
 }
 
 // Sockets need an event loop
