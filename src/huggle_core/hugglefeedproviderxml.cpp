@@ -34,6 +34,9 @@ HuggleFeedProviderXml::HuggleFeedProviderXml(WikiSite *site) : HuggleFeed(site)
 
 HuggleFeedProviderXml::~HuggleFeedProviderXml()
 {
+    // Don't leave this to Stop(), there may be no event loop anymore that would delete it
+    delete this->networkSocket;
+    this->networkSocket = nullptr;
     this->Stop();
     delete this->pinger;
     while (this->buffer.count() > 0)
@@ -41,9 +44,6 @@ HuggleFeedProviderXml::~HuggleFeedProviderXml()
         this->buffer.at(0)->DecRef();
         this->buffer.removeAt(0);
     }
-    if (this->networkSocket && this->networkSocket->isOpen())
-        this->networkSocket->close();
-    delete this->networkSocket;
 }
 
 bool HuggleFeedProviderXml::Start()
@@ -61,7 +61,6 @@ bool HuggleFeedProviderXml::Start()
         Syslog::HuggleLogs->ErrorLog("There is no XmlRcs provider for " + this->GetSite()->Name);
         return false;
     }
-    delete this->networkSocket;
     this->networkSocket = new QTcpSocket();
     connect(this->networkSocket, &QTcpSocket::readyRead, this, &HuggleFeedProviderXml::OnReceive);
 #ifdef QT6_BUILD
@@ -119,7 +118,13 @@ bool HuggleFeedProviderXml::IsWorking()
 void HuggleFeedProviderXml::Stop()
 {
     if (this->networkSocket)
+    {
         this->networkSocket->disconnect();
+        // This function can be called from a signal of the socket, so it can't be deleted right here. The connection is closed
+        // when the socket gets deleted.
+        this->networkSocket->deleteLater();
+        this->networkSocket = nullptr;
+    }
     this->isConnected = false;
     this->isConnecting = false;
     this->pinger->stop();

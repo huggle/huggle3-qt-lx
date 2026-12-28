@@ -98,6 +98,7 @@ class HuggleTest : public QObject
         void testCaseQueryTimeoutRetriesOnce();
         void testCaseCollectableThreadSafety();
         void testCaseXmlFeedSplitCharacters();
+        void testCaseXmlFeedStopDisconnects();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -497,6 +498,50 @@ void HuggleTest::testCaseXmlFeedSplitCharacters()
     QVERIFY(edit != nullptr);
     QCOMPARE(edit->Page->PageName, title);
     edit->DecRef();
+}
+
+void HuggleTest::testCaseXmlFeedStopDisconnects()
+{
+    TestXmlRcs rcs;
+    Huggle::HuggleFeedProviderXml feed(&rcs.site);
+
+    // Stopped by user
+    QVERIFY(feed.Start());
+    QTcpSocket *client = rcs.Accept();
+    QVERIFY(client != nullptr);
+    feed.Stop();
+    QVERIFY(!feed.IsWorking());
+    QTRY_COMPARE(client->state(), QAbstractSocket::UnconnectedState);
+
+    // Stopped by server while there is still something left to process, that must not be answered
+    QVERIFY(feed.Start());
+    client = rcs.Accept();
+    QVERIFY(client != nullptr);
+    client->write("<fatal>test</fatal>\n<ping></ping>\n" + TestXmlRcs::GetEdit("Test", "Test"));
+    QTRY_VERIFY(!feed.IsWorking());
+    QTRY_COMPARE(client->state(), QAbstractSocket::UnconnectedState);
+    QVERIFY(client->readAll().isEmpty());
+    QVERIFY(!feed.ContainsEdit());
+
+    // Connection closed by server
+    QVERIFY(feed.Start());
+    client = rcs.Accept();
+    QVERIFY(client != nullptr);
+    client->close();
+    QTRY_VERIFY(!feed.IsWorking());
+
+    // Connection refused
+    rcs.server.close();
+    QVERIFY(feed.Start());
+    QTRY_VERIFY(!feed.IsWorking());
+
+    // It must be possible to start it again after all of that
+    QVERIFY(rcs.server.listen(QHostAddress::LocalHost, hcfg->GlobalConfig_XmlrcsPort));
+    QVERIFY(feed.Start());
+    client = rcs.Accept();
+    QVERIFY(client != nullptr);
+    client->write(TestXmlRcs::GetEdit("Test", "Test"));
+    QTRY_VERIFY(feed.ContainsEdit());
 }
 
 void HuggleTest::testCaseTerminalParser()
