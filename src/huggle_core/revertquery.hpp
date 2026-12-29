@@ -89,6 +89,9 @@ namespace Huggle
             int SR_RevID;
             int SR_Depth;
             QString SR_Target = "";
+            //! Latest revision of the page that was checked for new edits, software rollback must not overwrite anything newer than that
+            int SR_BaseRevID = WIKI_UNKNOWN_REVID;
+            QString SR_BaseTimestamp = "";
     };
 
     inline WikiSite *RevertQuery::GetSite()

@@ -114,12 +114,14 @@ namespace Huggle
          * \param minor
          * \param BaseTimestamp
          * \param section
+         * \param BaseRevID Revision that was the latest one when the text was created, used to detect edit conflicts
+         * \param NoCreate Fail if the page doesn't exist
          * \return New instance of edit query
          */
         HUGGLE_EX_CORE Collectable_SmartPtr<EditQuery> EditPage(WikiSite *site, const QString &page, const QString &text, const QString &summary = "Edited using huggle", bool minor = false,
                                                                 const QString &BaseTimestamp = "", unsigned int section = 0);
         HUGGLE_EX_CORE Collectable_SmartPtr<EditQuery> EditPage(WikiPage *page, const QString &text, QString summary = "Edited using huggle", bool minor = false,
-                                                                const QString &BaseTimestamp = "", unsigned int section = 0);
+                                                                const QString &BaseTimestamp = "", unsigned int section = 0, int BaseRevID = WIKI_UNKNOWN_REVID, bool NoCreate = false);
         /*!
          * \brief EvaluateWikiPageContents evaluates the result of query
          * This function can be only used to check the results of query that was created in order to

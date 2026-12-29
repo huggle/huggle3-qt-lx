@@ -503,7 +503,7 @@ bool RevertQuery::evaluateRevert()
         if (this->eqSoftwareRollback->IsFailed())
         {
             // failure during revert
-            Syslog::HuggleLogs->ErrorLog(_l("revert-fail", this->editToBeReverted->Page->PageName, "edit failed"));
+            Syslog::HuggleLogs->ErrorLog(_l("revert-fail", this->editToBeReverted->Page->PageName, this->eqSoftwareRollback->GetFailureReason()));
             this->Result->SetError(this->eqSoftwareRollback->GetFailureReason());
             this->Kill();
             this->processFailure();
@@ -563,7 +563,8 @@ bool RevertQuery::evaluateRevert()
                                "content was resolved to blank edit");
             return true;
         }
-        this->eqSoftwareRollback = WikiUtil::EditPage(this->editToBeReverted->Page, content, summary, this->MinorEdit);
+        this->eqSoftwareRollback = WikiUtil::EditPage(this->editToBeReverted->Page, content, summary, this->MinorEdit, this->SR_BaseTimestamp, 0,
+                                                      this->SR_BaseRevID, true);
         this->CustomStatus = _l("editing-page");
         return false;
     }
@@ -584,6 +585,9 @@ bool RevertQuery::evaluateRevert()
         this->displayError("Failed to retrieve a list of edits made to this page, query returned no data");
         return true;
     }
+    // Newest revision is always first
+    this->SR_BaseRevID = revs.first()->GetAttribute("revid", QString::number(WIKI_UNKNOWN_REVID)).toInt();
+    this->SR_BaseTimestamp = revs.first()->GetAttribute("timestamp");
     // if the latest revid doesn't match our revid it means that someone made an edit
     bool passed = true;
     this->SR_Depth = 0;

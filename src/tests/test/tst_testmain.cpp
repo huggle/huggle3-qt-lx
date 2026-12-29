@@ -36,6 +36,7 @@
 #include <huggle_core/version.hpp>
 #include <huggle_core/query.hpp>
 #include <huggle_core/querypool.hpp>
+#include <huggle_core/revertquery.hpp>
 #include <huggle_core/editquery.hpp>
 #include <huggle_core/events.hpp>
 #include <huggle_core/exception.hpp>
@@ -119,6 +120,8 @@ class HuggleTest : public QObject
         void testCaseResetSessionKeepsRunningQueries();
         void testCaseEditIsRestartedAfterLogin_data();
         void testCaseEditIsRestartedAfterLogin();
+        void testCaseSoftwareRollback_data();
+        void testCaseSoftwareRollback();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -1006,6 +1009,71 @@ void HuggleTest::testCaseEditIsRestartedAfterLogin()
     QCOMPARE(wiki.Edits.count(), 2);
     QCOMPARE(wiki.Edits[1]["token"], QString("token2"));
     QCOMPARE(wiki.Revisions.count(), 1);
+}
+
+void HuggleTest::testCaseSoftwareRollback_data()
+{
+    // What happens after huggle checked that there are no new edits
+    QTest::addColumn<QString>("event");
+    QTest::addColumn<QString>("version");
+    QTest::addColumn<bool>("success");
+    foreach (const QString &version, QStringList() << "1.43.0-wmf.1" << "1.31.0")
+    {
+        QTest::newRow(("nothing " + version).toUtf8().data()) << "nothing" << version << true;
+        QTest::newRow(("new edit " + version).toUtf8().data()) << "edit" << version << false;
+        QTest::newRow(("page deleted " + version).toUtf8().data()) << "delete" << version << false;
+        QTest::newRow(("session expired " + version).toUtf8().data()) << "session" << version << true;
+        QTest::newRow(("new edit during login " + version).toUtf8().data()) << "session edit" << version << false;
+    }
+}
+
+void HuggleTest::testCaseSoftwareRollback()
+{
+    QFETCH(QString, event);
+    QFETCH(QString, version);
+    QFETCH(bool, success);
+    TestWiki wiki;
+    wiki.Site->MediawikiVersion = Huggle::Version(version);
+    wiki.Revisions << TestWiki::Revision { "Good", "good text" } << TestWiki::Revision { "Vandal", "bad text" };
+    TestWiki::Revision other { "Other", "good text with something new" };
+    wiki.OnRequest = [&](const QHash<QString, QString> &parameters)
+    {
+        if (event == "delete" && parameters["action"] == "edit")
+            wiki.Revisions.clear();
+        // Content of the old revision is retrieved after the check
+        if (!parameters.contains("revids"))
+            return;
+        if (event == "edit")
+            wiki.Revisions << other;
+        else if (event.startsWith("session"))
+            wiki.SessionError = "assertuserfailed";
+    };
+
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = new Huggle::WikiEdit();
+    edit->Page = new Huggle::WikiPage("Test", wiki.Site);
+    edit->User = new Huggle::WikiUser("Vandal", wiki.Site);
+    edit->RevID = 2;
+    Huggle::Collectable_SmartPtr<Huggle::RevertQuery> query = new Huggle::RevertQuery(edit, wiki.Site);
+    query->SetUsingSR(true);
+    query->Process();
+
+    if (event.startsWith("session"))
+    {
+        bool processed = false;
+        QVERIFY(QTest::qWaitFor([&]() { processed |= query->IsProcessed(); return !wiki.Site->ProjectConfig->IsLoggedIn; }));
+        QVERIFY(!processed);
+        if (event == "session edit")
+            wiki.Revisions << other;
+        wiki.Login();
+    }
+
+    QTRY_VERIFY(query->IsProcessed());
+    QVERIFY2(query->IsFailed() != success, query->GetFailureReason().toUtf8().data());
+    QCOMPARE(wiki.Edits.last()["text"], QString("good text"));
+    if (event == "delete")
+        QVERIFY(wiki.Revisions.isEmpty());
+    else
+        QCOMPARE(wiki.Revisions.last().Text, success ? QString("good text") : other.Text);
 }
 
 // Sockets need an event loop

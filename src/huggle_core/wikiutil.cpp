@@ -166,7 +166,8 @@ Collectable_SmartPtr<EditQuery> WikiUtil::EditPage(WikiSite *site, const QString
     return EditPage(&tp, text, summary, minor, BaseTimestamp, section);
 }
 
-Collectable_SmartPtr<EditQuery> WikiUtil::EditPage(WikiPage *page, const QString &text, QString summary, bool minor, const QString &BaseTimestamp, unsigned int section)
+Collectable_SmartPtr<EditQuery> WikiUtil::EditPage(WikiPage *page, const QString &text, QString summary, bool minor, const QString &BaseTimestamp, unsigned int section,
+                                                    int BaseRevID, bool NoCreate)
 {
     if (page == nullptr)
     {
@@ -177,6 +178,8 @@ Collectable_SmartPtr<EditQuery> WikiUtil::EditPage(WikiPage *page, const QString
     eq->RegisterConsumer(HUGGLECONSUMER_QP_MODS);
     eq->Page = new WikiPage(page);
     eq->BaseTimestamp = BaseTimestamp;
+    eq->BaseRevID = BaseRevID;
+    eq->NoCreate = NoCreate;
     QueryPool::HugglePool->PendingMods.append(eq);
     eq->Text = text;
     eq->Section = section;

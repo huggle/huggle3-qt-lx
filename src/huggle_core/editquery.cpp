@@ -153,7 +153,7 @@ bool EditQuery::IsProcessed()
                     return false;
                 }
                 this->Result = new QueryResult(true);
-                this->Result->SetError(HUGGLE_EUNKNOWN, ec);
+                this->Result->SetError(HUGGLE_EUNKNOWN, ec == "editconflict" ? _l("edit-conflict") : ec);
                 this->processFailure();
                 this->qEdit = nullptr;
                 return true;
@@ -252,7 +252,9 @@ void EditQuery::editPage()
     {
         section = "&section=" + QString::number(this->Section);
     }
-    if (!this->BaseTimestamp.isEmpty())
+    if (this->BaseRevID != WIKI_UNKNOWN_REVID && Huggle::Version("1.35") <= this->Page->GetSite()->MediawikiVersion)
+        base = "&baserevid=" + QString::number(this->BaseRevID);
+    else if (!this->BaseTimestamp.isEmpty())
         base = "&basetimestamp=" + QUrl::toPercentEncoding(this->BaseTimestamp);
     if (!this->StartTimestamp.isEmpty())
         start_ = "&starttimestamp=" + QUrl::toPercentEncoding(this->StartTimestamp);
@@ -260,6 +262,8 @@ void EditQuery::editPage()
                               wl + "&summary=" + QUrl::toPercentEncoding(this->Summary) + tag + base + start_;
     if (this->Minor)
         this->qEdit->Parameters += "&minor";
+    if (this->NoCreate)
+        this->qEdit->Parameters += "&nocreate";
     this->qEdit->Parameters += "&token=" + QUrl::toPercentEncoding(this->Page->GetSite()->GetProjectConfig()->Token_Csrf);
     HUGGLE_QP_APPEND(this->qEdit);
     this->qEdit->Process();
