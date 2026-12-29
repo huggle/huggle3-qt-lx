@@ -28,6 +28,7 @@ namespace Huggle
     class Syslog;
     class QueryPool;
     class iExtension;
+    class WikiSite;
 
     /*!
      * \brief Miscelanceous system functions and application control class
@@ -91,8 +92,12 @@ namespace Huggle
             void Init();
             //! Load extensions (libraries as well as python)
             void ExtensionLoad();
-			//! Reinitializes shared instance of network manager, useful to clear stale session data
-			void ResetNetworkManager();
+            /*!
+             * \brief ResetSession Removes all cookies of a site, so that it's possible to login there again without any stale session data
+             *
+             * Network manager is shared by all sites, sessions of other sites and queries that are already running are not affected
+             */
+            static void ResetSession(WikiSite *site);
             //! Terminate the process, call this after you release all resources and finish all queries
             void Shutdown();
             void TestLanguages();

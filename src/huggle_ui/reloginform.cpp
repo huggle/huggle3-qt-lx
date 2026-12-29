@@ -10,8 +10,6 @@
 
 #include "reloginform.hpp"
 #include "mainwindow.hpp"
-#include <QNetworkAccessManager>
-#include <QNetworkCookieJar>
 #include <huggle_core/apiquery.hpp>
 #include <huggle_core/apiqueryresult.hpp>
 #include <huggle_core/core.hpp>
@@ -56,8 +54,8 @@ void Huggle::ReloginForm::on_pushButton_ForceExit_clicked()
 
 void Huggle::ReloginForm::on_pushButton_Relog_clicked()
 {
-    // Reinitialize network manager in order to rid of all cookies, session data or cached info
-    Core::HuggleCore->ResetNetworkManager();
+    // Get rid of the old session, other sites must stay logged in
+    Core::ResetSession(this->loginSite);
 
     hcfg->SystemConfig_StorePassword = this->ui->checkBox_RemeberPw->isChecked();
     this->ui->pushButton_Relog->setEnabled(false);

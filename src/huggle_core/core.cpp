@@ -12,7 +12,9 @@
 #include <QtXml>
 #include <QFile>
 #include <QPluginLoader>
+#include <QNetworkCookie>
 #include <QNetworkCookieJar>
+#include <QUrl>
 #include <huggle_l10n/huggle_l10n.hpp>
 #include "configuration.hpp"
 #include "exception.hpp"
@@ -26,6 +28,7 @@
 #include "iextension.hpp"
 #include "localization.hpp"
 #include "hooks.hpp"
+#include "projectconfiguration.hpp"
 #include "resources.hpp"
 #include "query.hpp"
 #include "querypool.hpp"
@@ -473,17 +476,30 @@ void Core::HandleException(Exception *exception)
     Core::HuggleCore->exceptionHandler->HandleException(exception);
 }
 
-void Core::ResetNetworkManager()
+//! Returns true if cookies of this domain are needed by any other site where user is logged in
+static bool isCookieShared(const QString &domain, WikiSite *site)
 {
-    QNetworkAccessManager *old = Query::NetworkManager;
-    Query::NetworkManager = new QNetworkAccessManager();
-    Query::NetworkManager->setCookieJar(new QNetworkCookieJar(Query::NetworkManager));
-    foreach (iExtension *extension, this->Extensions)
+    // Domain starts with a dot only if the cookie is valid for subdomains as well
+    if (!domain.startsWith('.'))
+        return false;
+    foreach (WikiSite *other, hcfg->Projects)
     {
-        if (extension->RequestNetwork())
-        {
-            extension->Networking = Query::NetworkManager;
-        }
+        if (other == site || !other->ProjectConfig || !other->ProjectConfig->IsLoggedIn)
+            continue;
+        QString host = "." + QUrl(Configuration::GetProjectScriptURL(other)).host();
+        if (host.endsWith(domain))
+            return true;
     }
-    old->deleteLater();
+    return false;
+}
+
+void Core::ResetSession(WikiSite *site)
+{
+    // Don't replace the network manager here, that would destroy replies of all queries that are running
+    QNetworkCookieJar *cookies = Query::NetworkManager->cookieJar();
+    foreach (const QNetworkCookie &cookie, cookies->cookiesForUrl(QUrl(Configuration::GetProjectScriptURL(site))))
+    {
+        if (!isCookieShared(cookie.domain(), site))
+            cookies->deleteCookie(cookie);
+    }
 }

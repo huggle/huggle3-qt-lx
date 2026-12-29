@@ -11,6 +11,9 @@
 #include <QString>
 #include <QThread>
 #include <iostream>
+#include <QNetworkAccessManager>
+#include <QNetworkCookie>
+#include <QNetworkCookieJar>
 #include <QtTest>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -32,6 +35,7 @@
 #include <huggle_core/events.hpp>
 #include <huggle_core/exception.hpp>
 #include <huggle_core/syslog.hpp>
+#include <huggle_core/apiquery.hpp>
 #include <huggle_core/apiqueryresult.hpp>
 #include <huggle_core/wikiutil.hpp>
 #include <yaml-cpp/yaml.h>
@@ -106,6 +110,8 @@ class HuggleTest : public QObject
         void testCaseSyslogRingLogThreadSafety();
         void testCaseXmlFeedSplitCharacters();
         void testCaseXmlFeedStopDisconnects();
+        void testCaseResetSessionCookies();
+        void testCaseResetSessionKeepsRunningQueries();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -729,6 +735,109 @@ void HuggleTest::testCaseStackTrace()
 #else
     QSKIP("Content of stack trace is not verified on this system");
 #endif
+}
+
+//! Several sites user is logged in to, together with the network manager they share
+class TestSites
+{
+    public:
+        TestSites() : originalProjects(hcfg->Projects)
+        {
+            hcfg->Projects.clear();
+            Huggle::Query::NetworkManager = &this->network;
+        }
+
+        ~TestSites()
+        {
+            hcfg->Projects = this->originalProjects;
+            Huggle::Query::NetworkManager = nullptr;
+            qDeleteAll(this->sites);
+        }
+
+        Huggle::WikiSite *Add(const QString &name, const QString &url)
+        {
+            Huggle::WikiSite *site = new Huggle::WikiSite(name, url);
+            // This is deleted by the site
+            site->ProjectConfig = new Huggle::ProjectConfiguration(name);
+            site->ProjectConfig->IsLoggedIn = true;
+            this->sites << site;
+            hcfg->Projects << site;
+            return site;
+        }
+
+        void SetCookie(Huggle::WikiSite *site, const QByteArray &cookie)
+        {
+            this->network.cookieJar()->setCookiesFromUrl(QNetworkCookie::parseCookies(cookie), this->getUrl(site));
+        }
+
+        //! Sorted names of all cookies that would be sent to this site
+        QString GetCookies(Huggle::WikiSite *site)
+        {
+            QStringList names;
+            foreach (const QNetworkCookie &cookie, this->network.cookieJar()->cookiesForUrl(this->getUrl(site)))
+                names << cookie.name();
+            names.sort();
+            return names.join(" ");
+        }
+
+        QNetworkAccessManager network;
+
+    private:
+        QUrl getUrl(Huggle::WikiSite *site) { return QUrl(Huggle::Configuration::GetProjectScriptURL(site) + "api.php"); }
+        QList<Huggle::WikiSite*> originalProjects;
+        QList<Huggle::WikiSite*> sites;
+};
+
+void HuggleTest::testCaseResetSessionCookies()
+{
+    TestSites sites;
+    Huggle::WikiSite *en = sites.Add("en", "en.wikipedia.org/");
+    Huggle::WikiSite *cs = sites.Add("cs", "cs.wikipedia.org/");
+    Huggle::WikiSite *commons = sites.Add("commons", "commons.wikimedia.org/");
+    sites.SetCookie(en, "enSession=1; path=/; secure; httponly");
+    sites.SetCookie(en, "central=1; path=/; domain=.wikipedia.org; secure");
+    sites.SetCookie(cs, "csSession=1; path=/; secure; httponly");
+    sites.SetCookie(commons, "commonsSession=1; path=/; secure; httponly");
+    sites.SetCookie(commons, "centralCommons=1; path=/; domain=.wikimedia.org; secure");
+    QCOMPARE(sites.GetCookies(en), QString("central enSession"));
+
+    // Cookie that is shared with other site must stay there
+    en->ProjectConfig->IsLoggedIn = false;
+    Huggle::Core::ResetSession(en);
+    QCOMPARE(sites.GetCookies(en), QString("central"));
+    QCOMPARE(sites.GetCookies(cs), QString("central csSession"));
+    QCOMPARE(sites.GetCookies(commons), QString("centralCommons commonsSession"));
+
+    // Nobody else needs it now
+    cs->ProjectConfig->IsLoggedIn = false;
+    Huggle::Core::ResetSession(cs);
+    QCOMPARE(sites.GetCookies(en), QString());
+    QCOMPARE(sites.GetCookies(cs), QString());
+    QCOMPARE(sites.GetCookies(commons), QString("centralCommons commonsSession"));
+}
+
+void HuggleTest::testCaseResetSessionKeepsRunningQueries()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    TestSites sites;
+    Huggle::WikiSite *site = sites.Add("test", "127.0.0.1:" + QString::number(server.serverPort()) + "/");
+    site->SupportHttps = false;
+
+    // This is freed by the smart pointer
+    Huggle::Collectable_SmartPtr<Huggle::ApiQuery> query = new Huggle::ApiQuery(Huggle::ActionQuery, site);
+    query->Process();
+    QTRY_VERIFY(server.hasPendingConnections());
+    QTcpSocket *client = server.nextPendingConnection();
+    QTRY_VERIFY(client->canReadLine());
+
+    Huggle::Core::ResetSession(site);
+    // Let everything that was scheduled for removal go
+    QTest::qWait(50);
+    QByteArray data("<api><query></query></api>");
+    client->write("HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: " + QByteArray::number(data.size()) + "\r\n\r\n" + data);
+    QTRY_VERIFY(query->IsProcessed());
+    QVERIFY2(!query->IsFailed(), query->GetFailureReason().toUtf8().data());
 }
 
 // Sockets need an event loop
