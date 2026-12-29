@@ -127,6 +127,8 @@ class HuggleTest : public QObject
         void testCaseForceWarn();
         void testCaseAppendIsRestartedAfterLogin_data();
         void testCaseAppendIsRestartedAfterLogin();
+        void testCaseConfigurationParsedAgain_data();
+        void testCaseConfigurationParsedAgain();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -766,6 +768,22 @@ class TestSites
         {
             hcfg->Projects = this->originalProjects;
             Huggle::Query::NetworkManager = nullptr;
+            // Global lists must not contain deleted sites, new site can be created on the same address
+            foreach (Huggle::WikiSite *site, this->sites)
+            {
+                if (Huggle::HuggleQueueFilter::Filters.contains(site))
+                {
+                    Huggle::HuggleQueueFilter::ResetFilters(site);
+                    delete Huggle::HuggleQueueFilter::Filters.take(site);
+                }
+                foreach (Huggle::WikiUser *user, Huggle::WikiUser::ProblematicUsers)
+                {
+                    if (user->Site != site)
+                        continue;
+                    Huggle::WikiUser::ProblematicUsers.removeOne(user);
+                    delete user;
+                }
+            }
             qDeleteAll(this->sites);
         }
 
@@ -1178,6 +1196,36 @@ void HuggleTest::testCaseAppendIsRestartedAfterLogin()
     QVERIFY2(!query->IsFailed(), query->GetFailureReason().toUtf8().data());
     QCOMPARE(wiki.Revisions.last().Text, append ? QString(content + "[new]") : QString("[new]" + content));
     QCOMPARE(query->Text, QString("[new]"));
+}
+
+void HuggleTest::testCaseConfigurationParsedAgain_data()
+{
+    QTest::addColumn<QString>("format");
+    QTest::newRow("yaml") << "yaml";
+    QTest::newRow("txt") << "txt";
+}
+
+void HuggleTest::testCaseConfigurationParsedAgain()
+{
+    // This happens when developer mode is started after a failed login
+    QFETCH(QString, format);
+    TestSites sites;
+    Huggle::WikiSite *site = sites.Add("test", "test.wikipedia.org/");
+    QFile f(":/test/wikipage/config." + format);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QString content = f.readAll();
+    for (int i = 0; i < 2; i++)
+    {
+        QString error;
+        if (format == "yaml")
+            QVERIFY(site->ProjectConfig->ParseYAML(content, &error, site));
+        else
+            QVERIFY(site->ProjectConfig->Parse(content, &error, site));
+        // Default filter is shared by all sites
+        QCOMPARE(Huggle::HuggleQueueFilter::Filters[site]->count(Huggle::HuggleQueueFilter::DefaultFilter), 1);
+        QCOMPARE(Huggle::HuggleQueueFilter::GetFilter("default", site), Huggle::HuggleQueueFilter::DefaultFilter);
+        QCOMPARE(Huggle::HuggleQueueFilter::DefaultFilter->QueueName, QString("default"));
+    }
 }
 
 // Sockets need an event loop

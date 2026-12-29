@@ -463,19 +463,7 @@ bool ProjectConfiguration::Parse(const QString& config, QString *reason, WikiSit
 #endif
         xx++;
     }
-    if (!HuggleQueueFilter::Filters.contains(site))
-    {
-        HuggleQueueFilter::Filters.insert(site, new QList<HuggleQueueFilter*>());
-    } else
-    {
-        // we need to delete these
-        foreach (HuggleQueueFilter* filter_p, *HuggleQueueFilter::Filters[site])
-            delete filter_p;
-        // flush
-        HuggleQueueFilter::Filters[site]->clear();
-    }
-    HuggleQueueFilter::Filters[site]->clear();
-    HuggleQueueFilter::Filters[site]->append(HuggleQueueFilter::DefaultFilter);
+    HuggleQueueFilter::ResetFilters(site);
     (*HuggleQueueFilter::Filters[site]) += HuggleParser::ConfigurationParseQueueList(config, true);
     delete this->AIVP;
     this->AIVP = new WikiPage(this->ReportAIV, site);
@@ -837,19 +825,7 @@ bool ProjectConfiguration::ParseYAML(const QString& yaml_src, QString *reason, W
 #endif
         xx++;
     }
-    if (!HuggleQueueFilter::Filters.contains(site))
-    {
-        HuggleQueueFilter::Filters.insert(site, new QList<HuggleQueueFilter*>());
-    } else
-    {
-        // we need to delete these
-        foreach (HuggleQueueFilter* filter_p, *HuggleQueueFilter::Filters[site])
-            delete filter_p;
-        // flush
-        HuggleQueueFilter::Filters[site]->clear();
-    }
-    HuggleQueueFilter::Filters[site]->clear();
-    HuggleQueueFilter::Filters[site]->append(HuggleQueueFilter::DefaultFilter);
+    HuggleQueueFilter::ResetFilters(site);
     (*HuggleQueueFilter::Filters[site]) += HuggleParser::ConfigurationParseQueueList_YAML(yaml, true);
     if (this->AIVP != nullptr)
         delete this->AIVP;

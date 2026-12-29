@@ -40,6 +40,8 @@ namespace Huggle
         public:
             static void Delete();
             static HuggleQueueFilter* GetFilter(const QString& filter_name, WikiSite *site);
+            //! Remove all filters of this site except for the default one
+            static void ResetFilters(WikiSite *site);
             static void SetFilters();
             static QHash<WikiSite*,QList<HuggleQueueFilter*>*> Filters;
             static HuggleQueueFilter* DefaultFilter;

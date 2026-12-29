@@ -40,6 +40,22 @@ void HuggleQueueFilter::Delete()
     Filters.clear();
 }
 
+void HuggleQueueFilter::ResetFilters(WikiSite *site)
+{
+    if (!Filters.contains(site))
+        Filters.insert(site, new QList<HuggleQueueFilter*>());
+
+    QList<HuggleQueueFilter*> *list = Filters[site];
+    foreach (HuggleQueueFilter *filter, *list)
+    {
+        // This one is shared by all sites
+        if (filter != DefaultFilter)
+            delete filter;
+    }
+    list->clear();
+    list->append(DefaultFilter);
+}
+
 HuggleQueueFilter *HuggleQueueFilter::GetFilter(const QString& filter_name, WikiSite *site)
 {
     if (!Filters.contains(site))
