@@ -106,7 +106,7 @@ void UAAReport::onTick()
     if (!this->insertUsername())
         return;
     Huggle::Syslog::HuggleLogs->DebugLog("Contents of UAA (after): " + this->reportPageContents);
-    WikiUtil::EditPage(Configuration::HuggleConfiguration->ProjectConfig->UAAP, this->reportPageContents, uaasum, true);
+    WikiUtil::EditPage(this->User->GetSite()->GetProjectConfig()->UAAP, this->reportPageContents, uaasum, true);
     Huggle::Syslog::HuggleLogs->Log(_l("uaa-reporting", this->User->Username));
     this->ui->btnReport->setText(_l("uaa-reported"));
     this->ui->btnCancel->setText(_l("uaa-close"));
@@ -226,7 +226,7 @@ void UAAReport::onStartOfSearch()
     {
         mb.setWindowTitle("Cannot retrieve page");
         mb.setIcon(QMessageBox::Critical);
-        mb.setText("Retrieving the page " + Configuration::HuggleConfiguration->ProjectConfig->UAAPath + " failed.");
+        mb.setText("Retrieving the page " + this->User->GetSite()->GetProjectConfig()->UAAPath + " failed.");
         mb.exec();
         return;
     }
