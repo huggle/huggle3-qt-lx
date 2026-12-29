@@ -10,16 +10,20 @@
 
 #include <QString>
 #include <QThread>
+#include <functional>
 #include <iostream>
 #include <QNetworkAccessManager>
 #include <QNetworkCookie>
 #include <QNetworkCookieJar>
+#include <QRegularExpression>
+#include <QUrlQuery>
 #include <QtTest>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <huggle_core/core.hpp>
 #include <huggle_core/hugglefeedproviderxml.hpp>
 #include <huggle_core/huggleparser.hpp>
+#include <huggle_core/localization.hpp>
 #include <huggle_core/hugglequeuefilter.hpp>
 #include <huggle_core/userconfiguration.hpp>
 #include <huggle_core/configuration.hpp>
@@ -32,6 +36,7 @@
 #include <huggle_core/version.hpp>
 #include <huggle_core/query.hpp>
 #include <huggle_core/querypool.hpp>
+#include <huggle_core/editquery.hpp>
 #include <huggle_core/events.hpp>
 #include <huggle_core/exception.hpp>
 #include <huggle_core/syslog.hpp>
@@ -112,6 +117,8 @@ class HuggleTest : public QObject
         void testCaseXmlFeedStopDisconnects();
         void testCaseResetSessionCookies();
         void testCaseResetSessionKeepsRunningQueries();
+        void testCaseEditIsRestartedAfterLogin_data();
+        void testCaseEditIsRestartedAfterLogin();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -838,6 +845,167 @@ void HuggleTest::testCaseResetSessionKeepsRunningQueries()
     client->write("HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: " + QByteArray::number(data.size()) + "\r\n\r\n" + data);
     QTRY_VERIFY(query->IsProcessed());
     QVERIFY2(!query->IsFailed(), query->GetFailureReason().toUtf8().data());
+}
+
+//! Local wiki that has only one page
+class TestWiki
+{
+    public:
+        struct Revision
+        {
+            QString User;
+            QString Text;
+        };
+
+        TestWiki()
+        {
+            Huggle::Core::HuggleCore = &this->core;
+            Huggle::QueryPool::HugglePool = &this->queryPool;
+            Huggle::Localizations::HuggleLocalizations = &this->localizations;
+            this->server.listen(QHostAddress::LocalHost);
+            this->Site = this->sites.Add("test", "127.0.0.1:" + QString::number(this->server.serverPort()) + "/");
+            this->Site->SupportHttps = false;
+            this->Site->MediawikiVersion = Huggle::Version("1.43.0");
+            // This is deleted by the site
+            this->Site->UserConfig = new Huggle::UserConfiguration();
+            this->Site->ProjectConfig->Token_Csrf = "token";
+            // This has no default value, it's normally set while loading the configuration
+            hcfg->UserConfig->Watchlist = Huggle::WatchlistOption_NoChange;
+            QObject::connect(&this->server, &QTcpServer::newConnection, &this->server, [this]() { this->accept(); });
+        }
+
+        ~TestWiki()
+        {
+            Huggle::Query::PendingRestart.clear();
+            foreach (Huggle::EditQuery *query, this->queryPool.PendingMods)
+                query->UnregisterConsumer(HUGGLECONSUMER_QP_MODS);
+            Huggle::Localizations::HuggleLocalizations = nullptr;
+            Huggle::QueryPool::HugglePool = nullptr;
+            Huggle::Core::HuggleCore = nullptr;
+        }
+
+        //! Finish login and restart everything what was waiting for it
+        void Login()
+        {
+            this->SessionError = "";
+            this->Site->ProjectConfig->IsLoggedIn = true;
+            this->Site->ProjectConfig->Token_Csrf = "token2";
+            QList<Huggle::Collectable_SmartPtr<Huggle::Query>> pending = Huggle::Query::PendingRestart;
+            Huggle::Query::PendingRestart.clear();
+            foreach (Huggle::Collectable_SmartPtr<Huggle::Query> query, pending)
+                query->Restart();
+        }
+
+        //! ID of the first one is 1
+        QList<Revision> Revisions;
+        //! Parameters of all edits that were requested
+        QList<QHash<QString, QString>> Edits;
+        //! If not empty all edits fail with this error
+        QString SessionError;
+        //! Called before a request is processed
+        std::function<void (const QHash<QString, QString>&)> OnRequest;
+        Huggle::WikiSite *Site;
+
+    private:
+        void accept()
+        {
+            QTcpSocket *client = this->server.nextPendingConnection();
+            QObject::connect(client, &QTcpSocket::readyRead, client, [this, client]()
+            {
+                QByteArray data = client->property("data").toByteArray() + client->readAll();
+                int headers = data.indexOf("\r\n\r\n");
+                if (headers >= 0)
+                {
+                    static const QRegularExpression length("content-length: (\\d+)", QRegularExpression::CaseInsensitiveOption);
+                    QString header = data.left(headers);
+                    QByteArray body = data.mid(headers + 4);
+                    if (body.size() >= length.match(header).captured(1).toInt())
+                    {
+                        data.clear();
+                        QByteArray result = this->process(QUrl(header.section(' ', 1, 1)).query(QUrl::FullyEncoded) + "&" + body);
+                        client->write("HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: " +
+                                      QByteArray::number(result.size()) + "\r\n\r\n" + result);
+                    }
+                }
+                client->setProperty("data", data);
+            });
+        }
+
+        QByteArray process(const QString &request)
+        {
+            QHash<QString, QString> parameters;
+            QUrlQuery query(request);
+            for (const QPair<QString, QString> &item : query.queryItems(QUrl::FullyDecoded))
+                parameters.insert(item.first, item.second);
+            if (this->OnRequest)
+                this->OnRequest(parameters);
+            if (parameters["action"] == "edit")
+                return this->edit(parameters);
+            QString result;
+            int requested = parameters["revids"].toInt();
+            for (int id = this->Revisions.count(); id > 0; id--)
+            {
+                if (!requested || requested == id)
+                    result += "<rev revid=\"" + QString::number(id) + "\" timestamp=\"" + getTimestamp(id) + "\" user=\"" + this->Revisions[id - 1].User +
+                              "\">" + this->Revisions[id - 1].Text + "</rev>";
+            }
+            return ("<api><query><pages><page><revisions>" + result + "</revisions></page></pages></query></api>").toUtf8();
+        }
+
+        QByteArray edit(const QHash<QString, QString> &parameters)
+        {
+            this->Edits << parameters;
+            int latest = this->Revisions.count();
+            QString error = this->SessionError;
+            if (error.isEmpty() && !latest && parameters.contains("nocreate"))
+                error = "missingtitle";
+            // Real wiki would also try to merge them
+            if (error.isEmpty() && parameters.contains("baserevid") && parameters["baserevid"].toInt() != latest)
+                error = "editconflict";
+            if (error.isEmpty() && parameters.contains("basetimestamp") && parameters["basetimestamp"] != getTimestamp(latest))
+                error = "editconflict";
+            if (!error.isEmpty())
+                return ("<api><error code=\"" + error + "\" info=\"test\"/></api>").toUtf8();
+            this->Revisions << Revision { "Me", parameters["text"] };
+            return "<api><edit result=\"Success\"/></api>";
+        }
+
+        static QString getTimestamp(int id) { return QString("2026-01-01T00:00:%1Z").arg(id, 2, 10, QChar('0')); }
+
+        Huggle::Core core;
+        Huggle::QueryPool queryPool;
+        Huggle::Localizations localizations;
+        TestSites sites;
+        QTcpServer server;
+};
+
+void HuggleTest::testCaseEditIsRestartedAfterLogin_data()
+{
+    QTest::addColumn<QString>("error");
+    QTest::newRow("assertuserfailed") << "assertuserfailed";
+    QTest::newRow("badtoken") << "badtoken";
+}
+
+void HuggleTest::testCaseEditIsRestartedAfterLogin()
+{
+    QFETCH(QString, error);
+    TestWiki wiki;
+    wiki.SessionError = error;
+
+    Huggle::Collectable_SmartPtr<Huggle::EditQuery> query = Huggle::WikiUtil::EditPage(wiki.Site, "Test", "text", "summary");
+    bool processed = false;
+    // It must not pretend that it's finished at any point
+    QVERIFY(QTest::qWaitFor([&]() { processed |= query->IsProcessed(); return !wiki.Site->ProjectConfig->IsLoggedIn; }));
+    QVERIFY(!processed);
+    QVERIFY(!query->IsProcessed());
+    QCOMPARE(wiki.Revisions.count(), 0);
+
+    wiki.Login();
+    QTRY_VERIFY(query->IsProcessed());
+    QVERIFY2(!query->IsFailed(), query->GetFailureReason().toUtf8().data());
+    QCOMPARE(wiki.Edits.count(), 2);
+    QCOMPARE(wiki.Edits[1]["token"], QString("token2"));
+    QCOMPARE(wiki.Revisions.count(), 1);
 }
 
 // Sockets need an event loop

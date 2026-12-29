@@ -140,32 +140,21 @@ bool EditQuery::IsProcessed()
             if (err->Attributes.contains("code"))
             {
                 QString ec = err->GetAttribute("code");
-                int hec = HUGGLE_EUNKNOWN;
-                QString reason = ec;
-                if (ec == "assertuserfailed")
+                if (ec == "assertuserfailed" || ec == "badtoken")
                 {
-                    reason = "Not logged in";
-                    hec = HUGGLE_ENOTLOGGEDIN;
-                    HUGGLE_DEBUG1("Session expired requesting a new login");
+                    // Session has expired, this query is going to be restarted once user is logged in again, so it isn't processed yet
+                    if (ec == "badtoken")
+                        Syslog::HuggleLogs->ErrorLog(_l("editquery-invalid-token", this->Page->PageName));
+                    else
+                        HUGGLE_DEBUG1("Session expired requesting a new login");
                     this->Suspend();
                     Configuration::Logout(this->Page->GetSite());
-                } else if (ec == "badtoken")
-                {
-                    reason = _l("editquery-error-badtoken");
-                    hec = HUGGLE_ETOKEN;
-                    // we log off the site
-                    this->Suspend();
-                    Configuration::Logout(this->Page->GetSite());
-                    Syslog::HuggleLogs->ErrorLog(_l("editquery-invalid-token", this->Page->PageName));
                     this->qEdit.Delete();
                     return false;
-                } else
-                {
-                    // We don't want to process failure in case the query was suspended
-                    this->Result = new QueryResult(true);
-                    this->Result->SetError(hec, reason);
-                    this->processFailure();
                 }
+                this->Result = new QueryResult(true);
+                this->Result->SetError(HUGGLE_EUNKNOWN, ec);
+                this->processFailure();
                 this->qEdit = nullptr;
                 return true;
             }
