@@ -129,6 +129,7 @@ class HuggleTest : public QObject
         void testCaseAppendIsRestartedAfterLogin();
         void testCaseConfigurationParsedAgain_data();
         void testCaseConfigurationParsedAgain();
+        void testCaseSameUserOnMultipleSites();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -1226,6 +1227,43 @@ void HuggleTest::testCaseConfigurationParsedAgain()
         QCOMPARE(Huggle::HuggleQueueFilter::GetFilter("default", site), Huggle::HuggleQueueFilter::DefaultFilter);
         QCOMPARE(Huggle::HuggleQueueFilter::DefaultFilter->QueueName, QString("default"));
     }
+}
+
+void HuggleTest::testCaseSameUserOnMultipleSites()
+{
+    TestSites sites;
+    Huggle::WikiSite *en = sites.Add("en", "en.wikipedia.org/");
+    Huggle::WikiSite *cs = sites.Add("cs", "cs.wikipedia.org/");
+    {
+        Huggle::WikiUser user("192.0.2.1", en);
+        user.SetWarningLevel(1);
+        user.TalkPage_SetContents("talk page on en");
+    }
+    {
+        Huggle::WikiUser user("192.0.2.1", cs);
+        QCOMPARE(static_cast<int>(user.GetWarningLevel()), 0);
+        user.SetWarningLevel(3);
+        user.IsReported = true;
+        user.TalkPage_SetContents("talk page on cs");
+    }
+
+    // This loads everything we know about the user
+    Huggle::WikiUser user_en("192.0.2.1", en);
+    QCOMPARE(static_cast<int>(user_en.GetWarningLevel()), 1);
+    QVERIFY(!user_en.IsReported);
+    QCOMPARE(user_en.TalkPage_GetContents(), QString("talk page on en"));
+    Huggle::WikiUser user_cs("192.0.2.1", cs);
+    QCOMPARE(static_cast<int>(user_cs.GetWarningLevel()), 3);
+    QVERIFY(user_cs.IsReported);
+    QCOMPARE(user_cs.TalkPage_GetContents(), QString("talk page on cs"));
+
+    // Existing record must be updated
+    int count = Huggle::WikiUser::ProblematicUsers.count();
+    user_en.SetWarningLevel(2);
+    user_en.Update();
+    QCOMPARE(Huggle::WikiUser::ProblematicUsers.count(), count);
+    QCOMPARE(static_cast<int>(Huggle::WikiUser::RetrieveUser(&user_en)->GetWarningLevel()), 2);
+    QCOMPARE(static_cast<int>(Huggle::WikiUser::RetrieveUser(&user_cs)->GetWarningLevel()), 3);
 }
 
 // Sockets need an event loop

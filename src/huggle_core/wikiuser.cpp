@@ -93,7 +93,8 @@ void WikiUser::UpdateUser(WikiUser *us)
     WikiUser::UpdateWl(us, us->GetBadnessScore(false));
     foreach (WikiUser *user, WikiUser::ProblematicUsers)
     {
-        if (user->Username == us->Username)
+        // Users with same name can exist on multiple sites
+        if (user->EqualTo(us))
         {
             user->BadnessScore = us->BadnessScore;
             if (user->warningLevel != us->warningLevel)
