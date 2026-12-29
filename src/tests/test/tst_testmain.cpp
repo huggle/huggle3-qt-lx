@@ -34,6 +34,7 @@
 #include <huggle_core/terminalparser.hpp>
 #include <huggle_core/wikiuser.hpp>
 #include <huggle_core/version.hpp>
+#include <huggle_core/warnings.hpp>
 #include <huggle_core/query.hpp>
 #include <huggle_core/querypool.hpp>
 #include <huggle_core/revertquery.hpp>
@@ -122,6 +123,8 @@ class HuggleTest : public QObject
         void testCaseEditIsRestartedAfterLogin();
         void testCaseSoftwareRollback_data();
         void testCaseSoftwareRollback();
+        void testCaseForceWarn_data();
+        void testCaseForceWarn();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -1074,6 +1077,58 @@ void HuggleTest::testCaseSoftwareRollback()
         QVERIFY(wiki.Revisions.isEmpty());
     else
         QCOMPARE(wiki.Revisions.last().Text, success ? QString("good text") : other.Text);
+}
+
+void HuggleTest::testCaseForceWarn_data()
+{
+    QTest::addColumn<QString>("format");
+    QTest::addColumn<QString>("type");
+    QTest::addColumn<int>("level");
+    // Text is empty if nothing should be sent
+    QTest::addColumn<QString>("text");
+    foreach (const QString &format, QStringList() << "yaml" << "txt")
+    {
+        QTest::newRow(("level 1 " + format).toUtf8().data()) << format << "warning" << 1 << "{{subst:huggle/warn-1|1=Test|2=URL}}";
+        QTest::newRow(("level 4 " + format).toUtf8().data()) << format << "warning" << 4 << "{{subst:huggle/warn-4|1=Test|2=URL}}";
+        QTest::newRow(("instant " + format).toUtf8().data()) << format << "warning" << 0 << "{{subst:huggle/warn-4im|1=Test|2=URL}}";
+        QTest::newRow(("no template " + format).toUtf8().data()) << format << "unknown" << 0 << "";
+    }
+}
+
+void HuggleTest::testCaseForceWarn()
+{
+    QFETCH(QString, format);
+    QFETCH(QString, type);
+    QFETCH(int, level);
+    QFETCH(QString, text);
+    TestWiki wiki;
+    Huggle::ProjectConfiguration *config = wiki.Site->ProjectConfig;
+    QFile f(":/test/wikipage/config." + format);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QString error;
+    if (format == "yaml")
+        QVERIFY(config->ParseYAML(f.readAll(), &error, wiki.Site));
+    else
+        QVERIFY(config->Parse(f.readAll(), &error, wiki.Site));
+    config->DefaultTemplate = type;
+    config->InstantWarnings = true;
+    hcfg->UserConfig->SectionKeep = false;
+
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = new Huggle::WikiEdit();
+    edit->Page = new Huggle::WikiPage("Test", wiki.Site);
+    edit->User = new Huggle::WikiUser("Vandal", wiki.Site);
+    edit->RevID = 2;
+    Huggle::Warnings::ForceWarn(level, edit);
+    if (text.isEmpty())
+    {
+        QVERIFY(Huggle::QueryPool::HugglePool->Messages.isEmpty());
+        return;
+    }
+    QTRY_VERIFY(!wiki.Edits.isEmpty());
+    QCOMPARE(wiki.Edits.last()["title"], edit->User->GetTalk());
+    QCOMPARE(wiki.Edits.last()["text"], text.replace("URL", edit->GetFullUrl()));
+    // Let the message finish so that it's removed
+    QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), Huggle::QueryPool::HugglePool->Messages.isEmpty()));
 }
 
 // Sockets need an event loop

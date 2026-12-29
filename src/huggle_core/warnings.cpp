@@ -381,12 +381,14 @@ void Warnings::ForceWarn(int level, WikiEdit *edit)
         return;
 
     QString warning_template = edit->GetSite()->GetProjectConfig()->DefaultTemplate + QString::number(level);
-    QString message_text = Warnings::RetrieveTemplateToWarn(warning_template, edit->GetSite(), instant);
+    // Instant warnings have their own template with a different text
+    if (instant)
+        warning_template += "im";
+    QString message_text = Warnings::RetrieveTemplateToWarn(warning_template, edit->GetSite());
 
     if (!message_text.size())
     {
-        // this is very rare error no need to translate it
-        Syslog::HuggleLogs->Log("There is no such warning template " + warning_template);
+        Syslog::HuggleLogs->ErrorLog(_l("missing-warning", warning_template));
         return;
     }
 
@@ -413,7 +415,7 @@ void Warnings::ForceWarn(int level, WikiEdit *edit)
     WikiUtil::MessageUser(edit->User, message_text, message_head, message_summary, true, nullptr, false, hcfg->UserConfig->SectionKeep, true, edit->TPRevBaseTime);
 }
 
-QString Warnings::RetrieveTemplateToWarn(const QString& type, WikiSite *site, bool force)
+QString Warnings::RetrieveTemplateToWarn(const QString& type, WikiSite *site)
 {
     int x=0;
     QString result = "";
@@ -422,8 +424,6 @@ QString Warnings::RetrieveTemplateToWarn(const QString& type, WikiSite *site, bo
         if (HuggleParser::GetKeyFromSSItem(site->GetProjectConfig()->WarningTemplates.at(x)) == type)
         {
             result = HuggleParser::GetValueFromSSItem(site->GetProjectConfig()->WarningTemplates.at(x));
-            if (force)
-                result += "im";
             return result;
         }
         x++;

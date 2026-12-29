@@ -70,7 +70,7 @@ namespace Huggle
 
         //! This is used on talk pages of users which changed while we tried to send them a warning
 		HUGGLE_EX_CORE void ResendWarnings();
-        HUGGLE_EX_CORE QString RetrieveTemplateToWarn(const QString& type, WikiSite *site, bool force = false);
+        HUGGLE_EX_CORE QString RetrieveTemplateToWarn(const QString& type, WikiSite *site);
         //! In case there is no shared IP
         HUGGLE_EX_CORE QString UpdateSharedIPTemplate(WikiUser *user, QString text, WikiSite *site);
     }

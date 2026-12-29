@@ -27,6 +27,9 @@
 using namespace Huggle::Generic;
 using namespace Huggle;
 
+//! Suffixes of keys that contain warning templates, 4im is a template for instant (only) warnings
+static const QStringList warningTemplateLevels = QStringList() << "1" << "2" << "3" << "4" << "4im";
+
 QList<ProjectConfiguration::SpeedyOption> ProjectConfiguration::Yaml_FetchSpeedyOptions(YAML::Node &node)
 {
     QList<ProjectConfiguration::SpeedyOption> results;
@@ -487,15 +490,11 @@ bool ProjectConfiguration::Parse(const QString& config, QString *reason, WikiSit
     while (CurrentTemplate<this->WarningTypes.count())
     {
         QString type = HuggleParser::GetKeyFromSSItem(this->WarningTypes.at(CurrentTemplate));
-        int CurrentWarning = 1;
-        while (CurrentWarning <= 4)
+        foreach (const QString &level, warningTemplateLevels)
         {
-            QString xx = HuggleParser::ConfigurationParse(type + QString::number(CurrentWarning), config);
+            QString xx = HuggleParser::ConfigurationParse(type + level, config);
             if (!xx.isEmpty())
-            {
-                this->WarningTemplates.append(type + QString::number(CurrentWarning) + ";" + xx);
-            }
-            CurrentWarning++;
+                this->WarningTemplates.append(type + level + ";" + xx);
         }
         CurrentTemplate++;
     }
@@ -867,15 +866,11 @@ bool ProjectConfiguration::ParseYAML(const QString& yaml_src, QString *reason, W
     while (CurrentTemplate<this->WarningTypes.count())
     {
         QString type = HuggleParser::GetKeyFromSSItem(this->WarningTypes.at(CurrentTemplate));
-        int CurrentWarning = 1;
-        while (CurrentWarning <= 4)
+        foreach (const QString &level, warningTemplateLevels)
         {
-            QString xx = HuggleParser::YAML2String(type + QString::number(CurrentWarning), yaml);
+            QString xx = HuggleParser::YAML2String(type + level, yaml);
             if (!xx.isEmpty())
-            {
-                this->WarningTemplates.append(type + QString::number(CurrentWarning) + ";" + xx);
-            }
-            CurrentWarning++;
+                this->WarningTemplates.append(type + level + ";" + xx);
         }
         CurrentTemplate++;
     }
