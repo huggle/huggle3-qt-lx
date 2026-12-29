@@ -193,6 +193,13 @@ bool EditQuery::IsProcessed()
 
 void EditQuery::Restart()
 {
+    if (this->Append || this->Prepend)
+    {
+        // Page might have been changed since we retrieved it, so it needs to be retrieved again
+        this->hasPreviousPageText = false;
+        this->originalText = "";
+        this->BaseTimestamp = "";
+    }
     Query::Restart();
 }
 
@@ -229,15 +236,17 @@ void EditQuery::editPage()
     this->qEdit = new ApiQuery(ActionEdit, this->Page->Site);
     this->qEdit->Target = _l("report-write") + " " + this->Page->PageName;
     this->qEdit->UsingPOST = true;
+    // Don't change the original text here, it's needed again if this query is restarted
+    QString text = this->Text;
     if (this->Append)
     {
         // we append new text now
         this->Section = 0;
-        this->Text = this->originalText + this->Text;
+        text = this->originalText + this->Text;
     } else if (this->Prepend)
     {
         this->Section = 0;
-        this->Text = this->Text + this->originalText;
+        text = this->Text + this->originalText;
     }
     QString base = "";
     QString start_ = "";
@@ -258,7 +267,7 @@ void EditQuery::editPage()
         base = "&basetimestamp=" + QUrl::toPercentEncoding(this->BaseTimestamp);
     if (!this->StartTimestamp.isEmpty())
         start_ = "&starttimestamp=" + QUrl::toPercentEncoding(this->StartTimestamp);
-    this->qEdit->Parameters = "title=" + QUrl::toPercentEncoding(this->Page->PageName) + "&text=" + QUrl::toPercentEncoding(this->Text) + section +
+    this->qEdit->Parameters = "title=" + QUrl::toPercentEncoding(this->Page->PageName) + "&text=" + QUrl::toPercentEncoding(text) + section +
                               wl + "&summary=" + QUrl::toPercentEncoding(this->Summary) + tag + base + start_;
     if (this->Minor)
         this->qEdit->Parameters += "&minor";

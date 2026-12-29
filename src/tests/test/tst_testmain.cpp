@@ -125,6 +125,8 @@ class HuggleTest : public QObject
         void testCaseSoftwareRollback();
         void testCaseForceWarn_data();
         void testCaseForceWarn();
+        void testCaseAppendIsRestartedAfterLogin_data();
+        void testCaseAppendIsRestartedAfterLogin();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -1129,6 +1131,53 @@ void HuggleTest::testCaseForceWarn()
     QCOMPARE(wiki.Edits.last()["text"], text.replace("URL", edit->GetFullUrl()));
     // Let the message finish so that it's removed
     QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), Huggle::QueryPool::HugglePool->Messages.isEmpty()));
+}
+
+void HuggleTest::testCaseAppendIsRestartedAfterLogin_data()
+{
+    QTest::addColumn<bool>("append");
+    QTest::addColumn<QString>("error");
+    // Whether somebody else changes the page before the user is logged in again
+    QTest::addColumn<bool>("changed");
+    foreach (const QString &error, QStringList() << "assertuserfailed" << "badtoken")
+    {
+        foreach (bool changed, QList<bool>() << false << true)
+        {
+            QString name = error + (changed ? " changed" : "");
+            QTest::newRow(("append " + name).toUtf8().data()) << true << error << changed;
+            QTest::newRow(("prepend " + name).toUtf8().data()) << false << error << changed;
+        }
+    }
+}
+
+void HuggleTest::testCaseAppendIsRestartedAfterLogin()
+{
+    QFETCH(bool, append);
+    QFETCH(QString, error);
+    QFETCH(bool, changed);
+    TestWiki wiki;
+    wiki.Revisions << TestWiki::Revision { "Other", "content" };
+    wiki.SessionError = error;
+
+    Huggle::Collectable_SmartPtr<Huggle::EditQuery> query;
+    Huggle::WikiPage page("Test", wiki.Site);
+    if (append)
+        query = Huggle::WikiUtil::AppendTextToPage(&page, "[new]");
+    else
+        query = Huggle::WikiUtil::PrependTextToPage(&page, "[new]");
+    QVERIFY(QTest::qWaitFor([&]() { query->IsProcessed(); return !wiki.Site->ProjectConfig->IsLoggedIn; }));
+
+    QString content = "content";
+    if (changed)
+    {
+        content = "changed content";
+        wiki.Revisions << TestWiki::Revision { "Other", content };
+    }
+    wiki.Login();
+    QTRY_VERIFY(query->IsProcessed());
+    QVERIFY2(!query->IsFailed(), query->GetFailureReason().toUtf8().data());
+    QCOMPARE(wiki.Revisions.last().Text, append ? QString(content + "[new]") : QString("[new]" + content));
+    QCOMPARE(query->Text, QString("[new]"));
 }
 
 // Sockets need an event loop
