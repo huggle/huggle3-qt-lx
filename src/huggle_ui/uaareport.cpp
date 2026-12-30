@@ -42,6 +42,9 @@ UAAReport::UAAReport(QWidget *parent) : HW("uaareport", this, parent), ui(new Ui
 
 UAAReport::~UAAReport()
 {
+    // The page may be still being saved, if that fails there will be nobody but the query itself to report it
+    if (this->qUAAEdit != nullptr)
+        this->qUAAEdit->DetachCallbacks();
     delete this->TimerCheck;
     delete this->User;
     delete this->ui;
@@ -59,8 +62,6 @@ void UAAReport::getPageContents()
 {
     if (this->User == nullptr)
         throw new Huggle::NullPointerException("local WikiUser User", BOOST_CURRENT_FUNCTION);
-    if (this->qUAApage != nullptr)
-        this->qUAApage->DecRef();
     this->qUAApage = WikiUtil::RetrieveWikiPageContents(this->User->GetSite()->GetProjectConfig()->UAAPath, this->User->GetSite());
     this->qUAApage->Site = this->User->GetSite();
     this->qUAApage->Target = _l("uaa-g1");
@@ -76,27 +77,30 @@ void UAAReport::onTick()
         this->Timer->stop();
         throw new Huggle::NullPointerException("local WikiUser User", BOOST_CURRENT_FUNCTION);
     }
-    if (this->qUAApage == nullptr || !this->qUAApage->IsProcessed())
-        return;
-    QDomDocument r;
-    r.setContent(this->qUAApage->Result->Data);
-    this->qUAApage = nullptr;
-    QDomNodeList l = r.elementsByTagName("rev");
-    if (l.count() == 0)
+    if (this->qUAAEdit != nullptr)
     {
-        // the query for the page contents returned no data
-        this->failed(_l("uaa-e1"));
+        // we already have the page, now we are waiting for the report to be saved
+        this->checkReportSaved();
         return;
     }
-    QDomElement element = l.at(0).toElement();
-    if (!element.text().length())
+    if (this->qUAApage == nullptr || !this->qUAApage->IsProcessed())
+        return;
+    bool failed = false;
+    QString timestamp;
+    QString contents = WikiUtil::EvaluateWikiPageContents(this->qUAApage, &failed, &timestamp);
+    this->qUAApage.Delete();
+    if (failed)
+    {
+        this->failed(contents);
+        return;
+    }
+    if (contents.isEmpty())
     {
         // the page contents weren't available
         this->failed(_l("uaa-e2"));
         return;
     }
-    this->Timer->stop();
-    this->reportPageContents = element.text();
+    this->reportPageContents = contents;
     /// \todo Check if user isn't already reported
     Huggle::Syslog::HuggleLogs->DebugLog("Contents of UAA (before): " + this->reportPageContents);
     /// \todo Insert this to project config so that each project can have their own system here
@@ -106,11 +110,27 @@ void UAAReport::onTick()
     if (!this->insertUsername())
         return;
     Huggle::Syslog::HuggleLogs->DebugLog("Contents of UAA (after): " + this->reportPageContents);
-    WikiUtil::EditPage(this->User->GetSite()->GetProjectConfig()->UAAP, this->reportPageContents, uaasum, true);
+    // If somebody changes the page before we save it, the timestamp lets MediaWiki refuse our edit instead of removing theirs
+    this->qUAAEdit = WikiUtil::EditPage(this->User->GetSite()->GetProjectConfig()->UAAP, this->reportPageContents, uaasum, true, timestamp, 0,
+                                        WIKI_UNKNOWN_REVID, true);
     Huggle::Syslog::HuggleLogs->Log(_l("uaa-reporting", this->User->Username));
+}
+
+void UAAReport::checkReportSaved()
+{
+    if (!this->qUAAEdit->IsProcessed())
+        return;
+    if (this->qUAAEdit->IsFailed())
+    {
+        this->failed(this->qUAAEdit->GetFailureReason());
+        return;
+    }
+    this->Timer->stop();
+    this->qUAAEdit.Delete();
     this->ui->btnReport->setText(_l("uaa-reported"));
     this->ui->btnCancel->setText(_l("uaa-close"));
 }
+
 bool UAAReport::insertUsername()
 {
     QString text = this->User->GetSite()->GetProjectConfig()->UAATemplate;
@@ -127,13 +147,14 @@ bool UAAReport::insertUsername()
     return true;
 }
 
-void UAAReport::disableForm()
+void UAAReport::setFormEnabled(bool enabled)
 {
-    this->ui->checkBoxDisruptive->setEnabled(false);
-    this->ui->checkBoxOffensive->setEnabled(false);
-    this->ui->checkBoxPromotional->setEnabled(false);
-    this->ui->checkBoxMisleading->setEnabled(false);
-    this->ui->lineEditOtherReason->setEnabled(false);
+    this->ui->btnReport->setEnabled(enabled);
+    this->ui->checkBoxDisruptive->setEnabled(enabled);
+    this->ui->checkBoxOffensive->setEnabled(enabled);
+    this->ui->checkBoxPromotional->setEnabled(enabled);
+    this->ui->checkBoxMisleading->setEnabled(enabled);
+    this->ui->lineEditOtherReason->setEnabled(enabled);
 }
 
 void UAAReport::whatToReport()
@@ -167,11 +188,16 @@ void UAAReport::whatToReport()
 
 void UAAReport::failed(QString reason)
 {
+    // Stop everything before we show the message, because timers keep running while it's open
+    this->Timer->stop();
+    this->qUAApage.Delete();
+    this->qUAAEdit.Delete();
+    // Let the user try it again
+    this->setFormEnabled(true);
     QMessageBox m_;
     m_.setWindowTitle("Unable to report user to UAA");
-    m_.setText("Unable to report the user because " + reason);
+    m_.setText("Unable to report the user: " + reason);
     m_.exec();
-    this->Timer->stop();
 }
 
 void UAAReport::on_btnReport_clicked()
@@ -187,8 +213,7 @@ void UAAReport::on_btnReport_clicked()
         g->exec();
         return;
     }
-    this->ui->btnReport->setEnabled(false);
-    this->disableForm();
+    this->setFormEnabled(false);
     this->getPageContents();
 }
 

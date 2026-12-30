@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <huggle_core/apiquery.hpp>
 #include <huggle_core/collectable_smartptr.hpp>
+#include <huggle_core/editquery.hpp>
 
 namespace Ui
 {
@@ -54,7 +55,10 @@ namespace Huggle
             void getPageContents();
             //! Function to that allows us to properly insert what we need to insert
             bool insertUsername();
-            void disableForm();
+            //! Check if the edit that adds the report was finished and show the result
+            void checkReportSaved();
+            //! Enable or disable everything that is used to create a report
+            void setFormEnabled(bool enabled);
             //! Message box, if anything fails
             void failed(QString reason);
             Ui::UAAReport *ui;
@@ -69,6 +73,8 @@ namespace Huggle
             WikiPage *page;
             //! Pointer to get UAA contents (we don't want replace the page with our content, do we?)
             Collectable_SmartPtr<ApiQuery> qUAApage;
+            //! Edit that adds the report to UAA page
+            Collectable_SmartPtr<EditQuery> qUAAEdit;
             //! Timer pointer that allows us to do magical things
             QTimer *Timer;
             //! Timer that does other magical things
