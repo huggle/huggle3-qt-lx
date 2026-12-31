@@ -147,17 +147,14 @@ void Huggle::WikiPageTagsForm_FinishRead(Query *result)
     if (form->ui->checkBoxGroupTags->isChecked() && new_tags.count() > 1)
     {
         // User wants to group all newly added tags into one
-        text = "{{" + retrieve->GetSite()->ProjectConfig->GroupTag + "|\n" + new_tags.join("\n") + "\n}}\n" + text;
+        new_tags = QStringList("{{" + retrieve->GetSite()->ProjectConfig->GroupTag + "|\n" + new_tags.join("\n") + "\n}}");
     }
-    else
+    foreach (QString key, new_tags)
     {
-        foreach (QString key, new_tags)
-        {
-            if (form->ui->checkBoxTagsAtBottom->isChecked())
-                text += "\n" + key;
-            else
-                text = key + "\n" + text;
-        }
+        if (form->ui->checkBoxTagsAtBottom->isChecked())
+            text += "\n" + key;
+        else
+            text = key + "\n" + text;
     }
     form->qEdit = WikiUtil::EditPage(form->page, text, Configuration::HuggleConfiguration->GenerateSuffix(
                                                            form->page->GetSite()->GetProjectConfig()->TaggingSummary,
