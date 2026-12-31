@@ -50,6 +50,8 @@ namespace Huggle
             //! Template used in this warning so that we can use the same template for new attempt if any is needed
             QString Template;
             Collectable_SmartPtr<ApiQuery> Query;
+            //! How many times this warning already failed because the talk page was changed or it was too old
+            int FailedAttempts = 0;
     };
 
     //! This NS contains functions that generate warnings to users

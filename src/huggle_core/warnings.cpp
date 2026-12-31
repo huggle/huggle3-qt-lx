@@ -19,11 +19,15 @@
 #include "message.hpp"
 #include "revertquery.hpp"
 #include "localization.hpp"
+#include "mediawiki.hpp"
 #include "hooks.hpp"
 #include "syslog.hpp"
 #include "wikisite.hpp"
 #include "wikiutil.hpp"
 #include "wikiuser.hpp"
+
+// How many times we try to deliver a warning if the talk page is changed every time
+#define HUGGLE_WARNING_MAX_ATTEMPTS 5
 
 using namespace Huggle;
 
@@ -178,7 +182,8 @@ PendingWarning *Warnings::WarnUser(const QString& warning_type, RevertQuery *dep
     message_text = Warnings::UpdateSharedIPTemplate(edit->User, message_text, edit->GetSite());
 
     // Create only - safety check for API in case that user didn't have a user talk page, we use this parameter for API so that is fails in case someone creates a talk page meanwhile
-    bool create_only = edit->User->TalkPage_GetContents().isEmpty();
+    // Talk page that has some revision exists even if it's blank
+    bool create_only = edit->User->TalkPage_GetContents().isEmpty() && edit->TPRevBaseTime.isEmpty();
     if (hcfg->UserConfig->AutomaticallyWatchlistWarnedUsers)
         WikiUtil::Watchlist(edit->User->GetTalkPage());
     PendingWarning *pw = new PendingWarning(WikiUtil::MessageUser(edit->User, message_text, message_head, message_summary, true, dependency, false, hcfg->UserConfig->SectionKeep, false,
@@ -272,7 +277,11 @@ void Warnings::ResendWarnings()
                 }
 
                 // so we now have the new talk page content so we need to reclassify the user
+                byte_ht previous_level = warning->RelatedEdit->User->GetWarningLevel();
                 warning->RelatedEdit->User->ParseTP(QDate::currentDate());
+                // If somebody else warned them meanwhile, we need to know when, so that they don't get another warning too early
+                if (warning->RelatedEdit->User->GetWarningLevel() > previous_level)
+                    warning->RelatedEdit->User->SetLastMessageTime(MediaWiki::FromMWTimestamp(TPRevBaseTime));
                 warning->RelatedEdit->User->Update(true);
 
                 // now when we have the new level of warning we can try to send a new warning and hope that talk page wasn't
@@ -293,7 +302,10 @@ void Warnings::ResendWarnings()
                 }
 
                 if (ptr_warning_ != nullptr)
+                {
+                    ptr_warning_->FailedAttempts = warning->FailedAttempts + 1;
                     PendingWarning::PendingWarnings.append(ptr_warning_);
+                }
 
                 // we can delete this warning now because we created another one
                 PendingWarning::PendingWarnings.removeAt(warning_ix);
@@ -319,6 +331,13 @@ void Warnings::ResendWarnings()
             // we need to dec. the warning level of that user because we didn't deliver the warning message
             warning->RelatedEdit->User->DecrementWarningLevel();
             warning->RelatedEdit->User->Update();
+            if (warning->FailedAttempts + 1 >= HUGGLE_WARNING_MAX_ATTEMPTS)
+            {
+                Syslog::HuggleLogs->ErrorLog(_l("warning-too-many-attempts", warning->Warning->User->Username));
+                PendingWarning::PendingWarnings.removeAt(warning_ix);
+                delete warning;
+                continue;
+            }
             // check if the warning wasn't delivered because someone edited the page
             if (warning->Warning->Error == Huggle::MessageError_Obsolete || warning->Warning->Error == Huggle::MessageError_ArticleExist)
             {

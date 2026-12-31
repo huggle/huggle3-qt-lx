@@ -202,31 +202,25 @@ void Message::processNextStep()
                     this->preflightCheck();
                     return;
                 }
+                // Error needs to be set after Fail, which overrides it. Warnings use it to find out if they should be sent again.
+                if (ec == "editconflict")
+                {
+                    this->Fail(_l("edit-conflict"));
+                    this->Error = MessageError_Obsolete;
+                } else if (ec == "articleexists")
+                {
+                    this->Fail(_l("edit-conflict"));
+                    this->Error = MessageError_ArticleExist;
+                } else
+                {
+                    this->Fail(_l("error-unknown-code", ec));
+                }
+                return;
             }
             this->Fail(_l("message-fail"));
             return;
         }
         bool sent = false;
-        if (e != nullptr)
-        {
-            QString ec = e->GetAttribute("code", "no-ec");
-            if (ec == "editconflict")
-            {
-                // someone edit the page meanwhile which means that our token has expired
-                this->Fail(_l("edit-conflict"));
-                Huggle::Syslog::HuggleLogs->DebugLog("EC while delivering message to " + this->User->Username);
-                this->Error = MessageError_Obsolete;
-            } else if (ec == "articleexists")
-            {
-                this->Fail(_l("edit-conflict"));
-                this->Error = MessageError_ArticleExist;
-            } else
-            {
-                this->Fail(_l("error-unknown-code", ec));
-                this->Error = MessageError_Unknown;
-            }
-            return;
-        }
         ApiQueryResultNode *edit = this->query->GetApiQueryResult()->GetNode("edit");
         if (edit != nullptr)
         {

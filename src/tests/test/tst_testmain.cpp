@@ -133,6 +133,8 @@ class HuggleTest : public QObject
         void testCaseSameUserOnMultipleSites();
         void testCaseSoftwareRollbackHiddenUser_data();
         void testCaseSoftwareRollbackHiddenUser();
+        void testCaseWarningConflict_data();
+        void testCaseWarningConflict();
         void testCaseMessage_data();
         void testCaseMessage();
 };
@@ -929,6 +931,13 @@ class TestWiki
                 query->Restart();
         }
 
+        //! Time of a revision, all of them were made just now
+        static QString getTimestamp(int id)
+        {
+            static const QDateTime start = QDateTime::currentDateTimeUtc();
+            return start.addSecs(id).toString("yyyy-MM-ddThh:mm:ssZ");
+        }
+
         //! ID of the first one is 1
         QList<Revision> Revisions;
         //! Parameters of all edits that were requested
@@ -987,7 +996,7 @@ class TestWiki
                 if (!requested || requested == id)
                     result += "<rev revid=\"" + QString::number(id) + "\" timestamp=\"" + getTimestamp(id) + "\"" +
                               (this->Revisions[id - 1].User.isEmpty() ? QString(" userhidden=\"\"") : " user=\"" + this->Revisions[id - 1].User + "\"") +
-                              ">" + this->Revisions[id - 1].Text + "</rev>";
+                              ">" + this->Revisions[id - 1].Text.toHtmlEscaped() + "</rev>";
             }
             return ("<api><query><pages><page><revisions>" + result + "</revisions></page></pages></query></api>").toUtf8();
         }
@@ -1011,8 +1020,6 @@ class TestWiki
             this->Revisions << Revision { "Me", parameters["text"] };
             return "<api><edit result=\"Success\"/></api>";
         }
-
-        static QString getTimestamp(int id) { return QString("2026-01-01T00:00:%1Z").arg(id, 2, 10, QChar('0')); }
 
         Huggle::Core core;
         Huggle::QueryPool queryPool;
@@ -1159,6 +1166,88 @@ void HuggleTest::testCaseSoftwareRollbackHiddenUser()
         QCOMPARE(wiki.Edits.last()["text"], "text " + QString::number(restored));
 }
 
+void HuggleTest::testCaseWarningConflict_data()
+{
+    // Talk page at the time the edit was loaded
+    QTest::addColumn<QString>("known");
+    // Text somebody else adds to it before the warning is saved
+    QTest::addColumn<QString>("added");
+    // How many times that happens
+    QTest::addColumn<int>("times");
+    // Whether other warnings that were sent recently matter
+    QTest::addColumn<bool>("check_recent");
+    // Level of the warning that is delivered, 0 if there should be none
+    QTest::addColumn<int>("level");
+    // Warnings without a recent signature are ignored
+    QString warning = "stop <!-- Template:uw-vandalism1 --> [[User:Other]] 12:00, " + QLocale::c().toString(QDate::currentDate(), "d MMMM yyyy") + " (UTC)";
+    // There is no talk page if it's null
+    foreach (const QString &known, QStringList() << QString() << "" << "hello")
+    {
+        QString name = known.isNull() ? "missing" : (known.isEmpty() ? "blank" : "text");
+        QTest::newRow((name + ", no conflict").toUtf8().data()) << known << "" << 0 << true << 1;
+        QTest::newRow((name + ", message").toUtf8().data()) << known << "message" << 1 << true << 1;
+        QTest::newRow((name + ", message 3 times").toUtf8().data()) << known << "message" << 3 << true << 1;
+        QTest::newRow((name + ", message every time").toUtf8().data()) << known << "message" << 1000 << true << 0;
+        // Somebody else was faster and warned them already
+        QTest::newRow((name + ", warning").toUtf8().data()) << known << warning << 1 << true << 0;
+        QTest::newRow((name + ", warning, recent ones ignored").toUtf8().data()) << known << warning << 1 << false << 2;
+    }
+    QTest::newRow("missing, blanked") << QString() << "" << 1 << true << 1;
+}
+
+void HuggleTest::testCaseWarningConflict()
+{
+    QFETCH(QString, known);
+    QFETCH(QString, added);
+    QFETCH(int, times);
+    QFETCH(bool, check_recent);
+    QFETCH(int, level);
+    TestWiki wiki;
+    QFile f(":/test/wikipage/config.yaml");
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QString error;
+    QVERIFY(wiki.Site->ProjectConfig->ParseYAML(f.readAll(), &error, wiki.Site));
+    hcfg->UserConfig->SectionKeep = true;
+    hcfg->UserConfig->ConfirmOnRecentWarning = check_recent;
+
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = new Huggle::WikiEdit();
+    edit->Page = new Huggle::WikiPage("Test", wiki.Site);
+    edit->User = new Huggle::WikiUser("Vandal", wiki.Site);
+    edit->RevID = 2;
+    edit->Time = QDateTime::currentDateTime();
+    if (!known.isNull())
+    {
+        wiki.Revisions << TestWiki::Revision { "Other", known };
+        edit->TPRevBaseTime = TestWiki::getTimestamp(1);
+        edit->User->TalkPage_SetContents(known);
+    }
+    int conflicts = 0;
+    wiki.OnRequest = [&](const QHash<QString, QString> &parameters)
+    {
+        if (parameters["action"] != "edit" || conflicts >= times)
+            return;
+        conflicts++;
+        QString text = wiki.Revisions.isEmpty() ? QString() : wiki.Revisions.last().Text;
+        wiki.Revisions << TestWiki::Revision { "Other", text + (text.isEmpty() ? "" : "\n\n") + added };
+    };
+
+    bool report = false;
+    Huggle::PendingWarning *warning = Huggle::Warnings::WarnUser("warning", nullptr, edit, &report);
+    QVERIFY(warning != nullptr);
+    Huggle::PendingWarning::PendingWarnings.append(warning);
+    QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), Huggle::Warnings::ResendWarnings(), Huggle::PendingWarning::PendingWarnings.isEmpty()));
+    QVERIFY(!report);
+    QVERIFY(Huggle::QueryPool::HugglePool->Messages.isEmpty());
+
+    QString text = wiki.Revisions.last().Text;
+    QCOMPARE(text.count("huggle/warn-"), level ? 1 : 0);
+    if (level)
+        QVERIFY2(text.contains("huggle/warn-" + QString::number(level)), text.toUtf8().data());
+    QCOMPARE(text.count(added.isEmpty() ? QString("message") : added), added.isEmpty() ? 0 : conflicts);
+    QVERIFY(text.startsWith(known));
+    QVERIFY(wiki.Edits.count() < 10);
+}
+
 void HuggleTest::testCaseMessage_data()
 {
     // What happens while the message is being delivered
@@ -1205,7 +1294,7 @@ void HuggleTest::testCaseMessage()
 
     Huggle::WikiUser user("User", wiki.Site);
     Huggle::Collectable_SmartPtr<Huggle::Message> message = Huggle::WikiUtil::MessageUser(&user, "message", "Title", "summary", section, nullptr, false, section, false,
-                                                                                              event == "edit known version" ? "2026-01-01T00:00:01Z" : "");
+                                                                                              event == "edit known version" ? TestWiki::getTimestamp(1) : QString());
     QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), Huggle::QueryPool::HugglePool->Messages.isEmpty()));
     QVERIFY(message->IsFailed() != success);
     QCOMPARE(wiki.Revisions.isEmpty() ? QString() : wiki.Revisions.last().Text, text);
