@@ -152,6 +152,7 @@
   <string name="exception-error-code">Feelercode: $1</string>
   <string name="exception-reason">Grond: $1</string>
   <string name="exception-source">Quell: $1</string>
+  <string name="exception-unrecoverable">Et ass net méiglech, sech vun dësem Problem z\'erkréien, Huggle muss zougemaach ginn.</string>
   <string name="historyform-title">Versiounen</string>
   <string name="history-error-message-title">Réckgängegmaachen kann net gemaach ginn</string>
   <string name="userhistory-title">Lëscht vun Ären Ännerungen (chronologesch)</string>

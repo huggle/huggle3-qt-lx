@@ -232,7 +232,7 @@
   <string name="historyform-title">Historia</string>
   <string name="historyform-retrieve-history">Zobacz historię</string>
   <string name="historyform-retrieving-history">Uzyskiwanie historii</string>
-  <string name="historyform-not-latest-tip">To nie jest najnowsza wersja tej strony. Upewnij się, że przejrzałeś też nowsze wersję. Miej na uwadze, że wycofanie zmian z tego punktu może być niemożliwe.</string>
+  <string name="historyform-not-latest-tip">To nie jest najnowsza wersja tej strony. Upewnij się, że udało Ci się przejrzeć też nowsze wersje. Miej na uwadze, że wycofanie zmian z tego punktu może być niemożliwe.</string>
   <string name="history-error-message-title">Nie można cofnąć</string>
   <string name="history-error">Ten element nie może być wycofany.Możliwe, że zawartość strony została zmnieniona lub usunięta i Huggle nie może cofnąć od tego miejsca. Jeżeli naprawdę chcesz cofnąć, musisz to zrobić ręcznie używając interfejsu MediaWiki.</string>
   <string name="history-failure">Nie udało się uzyskać historii</string>
@@ -309,7 +309,7 @@
   <string name="main-new-messages">Masz nowe wiadomości. Wybierz System -&gt; Pokaż nowe wiadomości lub naciśnij M, aby je zobaczyć.</string>
   <string name="main-space">Nazwa strony nie może kończyć się spacją, proszę poprawić nazwę strony</string>
   <string name="main-system">System</string>
-  <string name="main-status-bar">Przetwarzanie &lt;b&gt;$1&lt;/b&gt; edycji i &lt;b&gt;$2&lt;/b&gt; zapytań. Użytkownicy w białej liście: &lt;b&gt;$3&lt;/b&gt; Rozmiar kolejki: &lt;b&gt;$4&lt;/b&gt; Statystyki dla $6: $5</string>
+  <string name="main-status-bar">Przetwarzanie &lt;b&gt;$1&lt;/b&gt; edycji i &lt;b&gt;$2&lt;/b&gt; zapytań. Użytkownicy na białej liście: &lt;b&gt;$3&lt;/b&gt; Rozmiar kolejki: &lt;b&gt;$4&lt;/b&gt; Statystyki dla $6: $5</string>
   <string name="main-system-messages">Pokaż nowe wiadomości</string>
   <string name="main-system-savelog">Zapisz rejestr...</string>
   <string name="main-system-statistics">Statystyki...</string>

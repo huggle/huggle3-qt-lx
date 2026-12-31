@@ -260,6 +260,7 @@
   <string name="exception-source">来源：$1</string>
   <string name="exception-stack-trace">堆栈追踪：</string>
   <string name="exception-system-log">系统日志</string>
+  <string name="exception-unrecoverable">无法从此问题恢复，Huggle必须关闭。</string>
   <string name="historyform-no-info">没有编辑信息</string>
   <string name="historyform-title">历史</string>
   <string name="historyform-retrieve-history">检索历史</string>

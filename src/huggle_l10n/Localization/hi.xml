@@ -13,6 +13,7 @@
 * Sachinkatiyar
 * Saurmandal
 * Sfic
+* Shubhangi Shukla
 * Smtchahal
 * YmKavishwar
 * जनक राज भट्ट
@@ -207,6 +208,7 @@
   <string name="extension-kl">नहीं चल रहा</string>
   <string name="exception-reason">कारण : $1</string>
   <string name="exception-source">स्रोत : $1</string>
+  <string name="exception-unrecoverable">इस समस्या से उबरना संभव नहीं है, हगल (Huggle) को बंद करना होगा।</string>
   <string name="historyform-title">इतिहास</string>
   <string name="irc-connected">$1: आईआरसी हाल ही भरण से जुड़ा।</string>
   <string name="irc-connecting">$1 पर आईआरसी हाल ही के भरण से जुड़ने का प्रयास हो रहा है, इसमें कुछ समय लग सकता है...</string>
