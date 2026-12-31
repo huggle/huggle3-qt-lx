@@ -995,6 +995,8 @@ class TestWiki
             QString error = this->SessionError;
             if (error.isEmpty() && !latest && parameters.contains("nocreate"))
                 error = "missingtitle";
+            if (error.isEmpty() && latest && parameters.contains("createonly"))
+                error = "articleexists";
             // Real wiki would also try to merge them
             if (error.isEmpty() && parameters.contains("baserevid") && parameters["baserevid"].toInt() != latest)
                 error = "editconflict";
@@ -1123,6 +1125,13 @@ void HuggleTest::testCaseMessage_data()
         QString name = section ? " section" : " append";
         QString message = section ? header + "message" : QString("message");
         QTest::newRow(("nothing" + name).toUtf8().data()) << "" << section << true << "old\n\n" + message;
+        // Somebody else edits the page after it was retrieved, their text must never be lost
+        QTest::newRow(("edit" + name).toUtf8().data()) << "edit" << section << true << "old\n\nother\n\n" + message;
+        QTest::newRow(("edit every time" + name).toUtf8().data()) << "edit every time" << section << false << "old\n\nother\n\nother\n\nother";
+        QTest::newRow(("create" + name).toUtf8().data()) << "create" << section << true << "other\n\n" + message;
+        QTest::newRow(("missing" + name).toUtf8().data()) << "missing" << section << true << message;
+        // Caller wants to change only the version of the page they know
+        QTest::newRow(("edit known version" + name).toUtf8().data()) << "edit known version" << section << false << "old\n\nother";
         QTest::newRow(("incomplete" + name).toUtf8().data()) << "incomplete" << section << false << "old";
     }
 }
@@ -1134,11 +1143,21 @@ void HuggleTest::testCaseMessage()
     QFETCH(bool, success);
     QFETCH(QString, text);
     TestWiki wiki;
-    wiki.Revisions << TestWiki::Revision { "Other", "old" };
+    if (event != "create" && event != "missing")
+        wiki.Revisions << TestWiki::Revision { "Other", "old" };
     wiki.IncompleteResult = event == "incomplete";
+    wiki.OnRequest = [&](const QHash<QString, QString> &parameters)
+    {
+        if (parameters["action"] != "edit" || (!event.startsWith("edit") && event != "create"))
+            return;
+        if (event != "edit every time" && !wiki.Edits.isEmpty())
+            return;
+        wiki.Revisions << TestWiki::Revision { "Other", (wiki.Revisions.isEmpty() ? QString() : wiki.Revisions.last().Text + "\n\n") + "other" };
+    };
 
     Huggle::WikiUser user("User", wiki.Site);
-    Huggle::Collectable_SmartPtr<Huggle::Message> message = Huggle::WikiUtil::MessageUser(&user, "message", "Title", "summary", section, nullptr, false, section);
+    Huggle::Collectable_SmartPtr<Huggle::Message> message = Huggle::WikiUtil::MessageUser(&user, "message", "Title", "summary", section, nullptr, false, section, false,
+                                                                                              event == "edit known version" ? "2026-01-01T00:00:01Z" : "");
     QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), Huggle::QueryPool::HugglePool->Messages.isEmpty()));
     QVERIFY(message->IsFailed() != success);
     QCOMPARE(wiki.Revisions.isEmpty() ? QString() : wiki.Revisions.last().Text, text);

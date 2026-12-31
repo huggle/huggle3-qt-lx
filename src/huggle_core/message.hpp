@@ -103,6 +103,8 @@ namespace Huggle
             //! If you call this function before performing the checks, you will get in serious troubles
             virtual void processSend();
             virtual void processTalkPageRetrieval();
+            //! Returns true if whole talk page is saved together with the message, and not just the message itself
+            bool isSavingWholePage() const;
             //! Properly append text to talk page, optionally into a specific section of a talk page, if there is no section specified it's inserted to
             //! end of the talk page. If section is specified, but doesn't exist, new section with this name is created
             virtual QString appendText(QString text, QString original_text, QString section_name);
@@ -110,6 +112,14 @@ namespace Huggle
             Collectable_SmartPtr<ApiQuery> query;
             //! This is a text of talk page that was present before we change it
             QString originalUnmodifiedPageText;
+            //! Text that was sent to the wiki, either whole new talk page or just the message
+            QString sentText;
+            //! Time of the revision originalUnmodifiedPageText belongs to, empty if it isn't known
+            QString retrievedTimestamp;
+            //! Set when the talk page didn't exist at the time we tried to retrieve it
+            bool talkPageMissing = false;
+            //! How many times we tried to save the talk page
+            int sendAttempts = 0;
             //! Indicator whether we already retrieved the original unmodified text of the talk page
             bool previousTalkPageRetrieved;
     };

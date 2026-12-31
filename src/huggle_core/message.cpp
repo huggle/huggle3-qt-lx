@@ -25,6 +25,9 @@
 #include <QRegularExpression>
 #include <QUrl>
 
+// How many times a message can be sent if somebody else keeps changing the talk page
+#define HUGGLE_MESSAGE_MAX_ATTEMPTS 3
+
 using namespace Huggle;
 
 Message::Message(WikiUser *target, QString MessageText, QString MessageSummary)
@@ -189,6 +192,16 @@ void Message::processNextStep()
                     this->Fail(_l("editquery-invalid-token", this->User->GetTalk()));
                     return;
                 }
+                // Somebody else changed the page after we retrieved it. If the caller doesn't care which version of the page they
+                // write to, it's enough to add the message to the new one.
+                if ((ec == "editconflict" || ec == "articleexists") && this->isSavingWholePage() && this->BaseTimestamp.isEmpty() &&
+                    !this->CreateOnly && this->sendAttempts < HUGGLE_MESSAGE_MAX_ATTEMPTS)
+                {
+                    HUGGLE_DEBUG1("Talk page of " + this->User->Username + " was changed meanwhile, trying to deliver the message again");
+                    this->previousTalkPageRetrieved = false;
+                    this->preflightCheck();
+                    return;
+                }
             }
             this->Fail(_l("message-fail"));
             return;
@@ -236,7 +249,7 @@ void Message::processNextStep()
                     Hooks::WikiEdit_OnNewHistoryItem(item);
                     // write something to talk page in case it was empty
                     if (this->User->TalkPage_GetContents().isEmpty())
-                        this->User->TalkPage_SetContents(this->Text);
+                        this->User->TalkPage_SetContents(this->sentText);
                     // update last message time
                     this->User->SetLastMessageTime(QDateTime::currentDateTime());
                     this->User->Update(true);
@@ -257,7 +270,7 @@ void Message::processNextStep()
 void Message::preflightCheck()
 {
     // check if we can directly append the data or if we need to fetch the previous page content before we do that
-    if ((!this->CreateInNewSection || this->SectionKeep) && !this->previousTalkPageRetrieved)
+    if (this->isSavingWholePage() && !this->previousTalkPageRetrieved)
     {
         this->Status = MessageStatus_RetrievingTalkPage;
         // we need to retrieve the talk page
@@ -276,6 +289,7 @@ void Message::preflightCheck()
 void Message::processSend()
 {
     this->Status = MessageStatus_SendingMessage;
+    this->sendAttempts++;
     if (this->RequireFresh && Configuration::HuggleConfiguration->UserConfig->TalkPageFreshness != 0)
     {
         if (!this->CreateOnly && (this->User->TalkPage_RetrievalTime().addSecs(hcfg->UserConfig->TalkPageFreshness) < QDateTime::currentDateTime()))
@@ -300,17 +314,19 @@ void Message::processSend()
     QString parameters = "&watchlist=" + UserConfiguration::WatchListOptionToString(hcfg->UserConfig->Watchlist);
     if (Huggle::Version("1.25.2") <= this->User->GetSite()->MediawikiVersion && !this->User->GetSite()->GetProjectConfig()->Tag.isEmpty())
         parameters += "&tags=" + QUrl::toPercentEncoding(this->User->GetSite()->GetProjectConfig()->Tag);
-    if (!this->BaseTimestamp.isEmpty())
+    // If the caller didn't specify the base, use the version of page the message is being added to, so that we don't overwrite edits of others
+    QString base_timestamp = this->BaseTimestamp.isEmpty() ? this->retrievedTimestamp : this->BaseTimestamp;
+    if (!base_timestamp.isEmpty())
     {
-        parameters += "&basetimestamp=" + QUrl::toPercentEncoding(this->BaseTimestamp);
-        HUGGLE_DEBUG("Using base timestamp for edit of " + this->User->GetTalk() + ": " + this->BaseTimestamp, 2);
+        parameters += "&basetimestamp=" + QUrl::toPercentEncoding(base_timestamp);
+        HUGGLE_DEBUG("Using base timestamp for edit of " + this->User->GetTalk() + ": " + base_timestamp, 2);
     }
     if (!this->StartTimestamp.isEmpty())
     {
         parameters += "&starttimestamp=" + QUrl::toPercentEncoding(this->StartTimestamp);
         HUGGLE_DEBUG("Using start timestamp for edit of " + this->User->GetTalk() + ": " + this->StartTimestamp, 2);
     }
-    if (this->CreateOnly)
+    if (this->CreateOnly || this->talkPageMissing)
     {
         parameters += "&createonly=1";
     }
@@ -318,20 +334,24 @@ void Message::processSend()
     {
         summary = Configuration::GenerateSuffix(summary, this->User->Site->GetProjectConfig());
     }
-    if (this->SectionKeep || !this->CreateInNewSection)
+    if (this->isSavingWholePage())
     {
+        // Don't change the text of message, it's needed again if we have to repeat this
+        QString page_text = this->Text;
         if (this->SectionKeep)
         {
-            this->Text = this->appendText(this->Text, this->originalUnmodifiedPageText, this->Title);
+            page_text = this->appendText(this->Text, this->originalUnmodifiedPageText, this->Title);
         } else {
             // original page needs to be included in new value
             if (!this->originalUnmodifiedPageText.isEmpty())
-                this->Text = this->originalUnmodifiedPageText + "\n\n" + this->Text;
+                page_text = this->originalUnmodifiedPageText + "\n\n" + this->Text;
         }
+        this->sentText = page_text;
         this->query->Parameters = "title=" + QUrl::toPercentEncoding(User->GetTalk()) + "&summary=" + QUrl::toPercentEncoding(summary)
-                + "&text=" + QUrl::toPercentEncoding(this->Text) + parameters
+                + "&text=" + QUrl::toPercentEncoding(page_text) + parameters
                 + "&token=" + QUrl::toPercentEncoding(this->User->GetSite()->GetProjectConfig()->Token_Csrf);
     } else {
+        this->sentText = this->Text;
         this->query->Parameters = "title=" + QUrl::toPercentEncoding(User->GetTalk()) + "&section=new&sectiontitle="
                 + QUrl::toPercentEncoding(this->Title) + "&summary=" + QUrl::toPercentEncoding(summary)
                 + "&text=" + QUrl::toPercentEncoding(this->Text) + parameters + "&token="
@@ -342,9 +362,18 @@ void Message::processSend()
     this->query->Process();
 }
 
+bool Message::isSavingWholePage() const
+{
+    return this->SectionKeep || !this->CreateInNewSection;
+}
+
 void Message::processTalkPageRetrieval()
 {
     this->previousTalkPageRetrieved = true;
+    // These may be set already if we are retrieving the page again
+    this->originalUnmodifiedPageText = "";
+    this->retrievedTimestamp = "";
+    this->talkPageMissing = false;
     ApiQueryResultNode *page = this->query->GetApiQueryResult()->GetNode("rev");
     ApiQueryResultNode *code = this->query->GetApiQueryResult()->GetNode("page");
     bool missing = false;
@@ -357,6 +386,7 @@ void Message::processTalkPageRetrieval()
     if (!missing && page != nullptr)
     {
         this->originalUnmodifiedPageText = page->Value;
+        this->retrievedTimestamp = page->GetAttribute("timestamp");
         this->previousTalkPageRetrieved = true;
         return;
     } else {
@@ -366,6 +396,7 @@ void Message::processTalkPageRetrieval()
             this->Fail(_l("message-fail-re-user-tp", this->User->GetTalk()));
             return;
         }
+        this->talkPageMissing = true;
     }
 }
 
