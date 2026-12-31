@@ -153,6 +153,7 @@ class HuggleTest : public QObject
         void testCaseRetrieveIncompleteEditByRevid_data();
         void testCaseRetrieveIncompleteEditByRevid();
         void testCaseWikiFeedHiddenUser();
+        void testCaseFilterOwnEdits();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -1766,6 +1767,30 @@ void HuggleTest::testCaseWikiFeedHiddenUser()
         edit->DecRef();
     }
     QCOMPARE(users, QStringList() << "First 1" << "Second 4");
+}
+
+void HuggleTest::testCaseFilterOwnEdits()
+{
+    TestWiki wiki;
+    QString original_name = hcfg->SystemConfig_UserName;
+    hcfg->SystemConfig_UserName = "My_name";
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> own = new Huggle::WikiEdit();
+    own->Page = new Huggle::WikiPage("Test", wiki.Site);
+    own->User = new Huggle::WikiUser("My name", wiki.Site);
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> other = new Huggle::WikiEdit();
+    other->Page = new Huggle::WikiPage("Test", wiki.Site);
+    other->User = new Huggle::WikiUser("Other", wiki.Site);
+
+    QStringList result;
+    Huggle::HuggleQueueFilter filter;
+    foreach (Huggle::HuggleQueueFilterMatch match, QList<Huggle::HuggleQueueFilterMatch>() << Huggle::HuggleQueueFilterMatchIgnore
+                                                   << Huggle::HuggleQueueFilterMatchExclude << Huggle::HuggleQueueFilterMatchRequire)
+    {
+        filter.setIgnoreSelf(match);
+        result << QString(filter.Matches(own) ? "own" : "") + (filter.Matches(other) ? "other" : "");
+    }
+    hcfg->SystemConfig_UserName = original_name;
+    QCOMPARE(result, QStringList() << "ownother" << "other" << "own");
 }
 
 void HuggleTest::testCaseForceWarn_data()

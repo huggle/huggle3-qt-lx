@@ -177,7 +177,7 @@ bool HuggleQueueFilter::Matches(WikiEdit *edit)
     {
         if (this->Self == HuggleQueueFilterMatchExclude && edit->User->Username.toLower() == Configuration::HuggleConfiguration->SystemConfig_UserName.toLower())
             return false;
-        if (this->Self == HuggleQueueFilterMatchRequire && edit->User->Username.toLower() == Configuration::HuggleConfiguration->SystemConfig_UserName.toLower())
+        if (this->Self == HuggleQueueFilterMatchRequire && edit->User->Username.toLower() != Configuration::HuggleConfiguration->SystemConfig_UserName.toLower())
             return false;
     }
     if (edit->IsProcessed())
