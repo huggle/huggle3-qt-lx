@@ -1416,7 +1416,8 @@ void MainWindow::DisplayWelcomeMessage()
 void MainWindow::finishRestore()
 {
     HUGGLE_PROFILER_INCRCALL(BOOST_CURRENT_FUNCTION);
-    if (this->RestoreEdit == nullptr || this->RestoreQuery == nullptr || !this->RestoreQuery->IsProcessed())
+    if (this->RestoreEdit == nullptr || this->RestoreQuery == nullptr || !this->RestoreQuery->IsProcessed() ||
+        this->RestoreLatestQuery == nullptr || !this->RestoreLatestQuery->IsProcessed())
         return;
     QDomDocument d;
     d.setContent(this->RestoreQuery->Result->Data);
@@ -1427,36 +1428,79 @@ void MainWindow::finishRestore()
         QDomElement e = code.at(0).toElement();
         if (e.attributes().contains("missing"))
         {
-            this->RestoreQuery.Delete();
-            this->RestoreEdit.Delete();
+            this->cancelRestore();
             Huggle::Syslog::HuggleLogs->ErrorLog(_l("main-restore-text-fail"));
             return;
         }
     }
-    // get last id
-    if (page.count() > 0)
-    {
-        QDomElement e = page.at(0).toElement();
-        QString text = e.text();
-        if (text.isEmpty())
-        {
-            this->RestoreQuery.Delete();
-            Huggle::Syslog::HuggleLogs->Log(_l("main-restore-text-fail"));
-            this->RestoreEdit.Delete();
-            return;
-        }
-        QString sm = this->RestoreEdit->GetSite()->GetProjectConfig()->RestoreSummary;
-        sm = sm.replace("$1", QString::number(this->RestoreEdit->RevID));
-        sm = sm.replace("$2", this->RestoreEdit->User->Username);
-        sm = sm.replace("$3", this->RestoreEdit_RevertReason);
-        WikiUtil::EditPage(this->RestoreEdit->Page, text, sm);
-    } else
+    if (page.count() == 0)
     {
         HUGGLE_DEBUG1(this->RestoreQuery->Result->Data);
+        this->cancelRestore();
         Syslog::HuggleLogs->ErrorLog(_l("main-restore-data-fail"));
+        return;
     }
+    this->RestoreText = page.at(0).toElement().text();
+    if (this->RestoreText.isEmpty())
+    {
+        this->cancelRestore();
+        Huggle::Syslog::HuggleLogs->Log(_l("main-restore-text-fail"));
+        return;
+    }
+    // Now check if somebody didn't change the page since user opened it
+    bool failed = false;
+    QString user;
+    long latest = WIKI_UNKNOWN_REVID;
+    QString result = WikiUtil::EvaluateWikiPageContents(this->RestoreLatestQuery, &failed, &this->RestoreBaseTimestamp, nullptr, &user, &latest);
+    if (failed)
+    {
+        this->cancelRestore();
+        Syslog::HuggleLogs->ErrorLog(_l("main-restore-latest-fail", result));
+        return;
+    }
+    this->RestoreBaseRevID = static_cast<int>(latest);
+    this->RestoreQuery.Delete();
+    this->RestoreLatestQuery.Delete();
+    if (this->RestoreKnownRevisions.contains(latest))
+    {
+        this->saveRestored();
+        return;
+    }
+    // This function is called by main timer, which doesn't run until we return, so don't wait for the answer here
+    QTimer::singleShot(0, this, [this, user]()
+    {
+        QStringList params;
+        params << this->RestoreEdit->Page->PageName << user;
+        if (UiGeneric::pMessageBox(this, _l("main-restore-newer-title"), _l("main-restore-newer-text", params), MessageBoxStyleQuestion) == QMessageBox::Yes)
+            this->saveRestored();
+        else
+            this->cancelRestore();
+    });
+}
+
+void MainWindow::saveRestored()
+{
+    QString sm = this->RestoreEdit->GetSite()->GetProjectConfig()->RestoreSummary;
+    sm = sm.replace("$1", QString::number(this->RestoreEdit->RevID));
+    sm = sm.replace("$2", this->RestoreEdit->User->Username);
+    sm = sm.replace("$3", this->RestoreEdit_RevertReason);
+    Collectable_SmartPtr<EditQuery> edit = WikiUtil::EditPage(this->RestoreEdit->Page, this->RestoreText, sm, false, this->RestoreBaseTimestamp, 0,
+                                                              this->RestoreBaseRevID, true);
+    if (edit->IsFailed())
+        Syslog::HuggleLogs->ErrorLog(_l("main-restore-save-fail", this->RestoreEdit->Page->PageName, edit->GetFailureReason()));
+    else
+        // Nobody is waiting for the result, this makes the query write a possible error to log
+        edit->DetachCallbacks();
+    this->cancelRestore();
+}
+
+void MainWindow::cancelRestore()
+{
     this->RestoreEdit.Delete();
     this->RestoreQuery.Delete();
+    this->RestoreLatestQuery.Delete();
+    this->RestoreKnownRevisions.clear();
+    this->RestoreText = "";
 }
 
 void MainWindow::createBrowserTab(const QString& name, int index)
@@ -3155,6 +3199,11 @@ void MainWindow::on_actionRestore_this_revision_triggered()
     }
     // Different edit may be displayed by the time user closes the dialog, so remember which one they are asked about
     Collectable_SmartPtr<WikiEdit> edit = this->CurrentEdit;
+    // These are the revisions user knows about, they are asked before anything newer is overwritten
+    QList<revid_ht> known_revisions;
+    known_revisions.append(edit->RevID);
+    foreach (WikiPageHistoryItem *item, this->wHistory->Items)
+        known_revisions.append(item->RevID.toLongLong());
     bool ok;
     QString reason = QInputDialog::getText(this, _l("reason"), _l("main-revert-custom-reson"), QLineEdit::Normal,
                                                  _l("main-no-reason"), &ok);
@@ -3165,6 +3214,11 @@ void MainWindow::on_actionRestore_this_revision_triggered()
             QString::number(edit->RevID) + "&rvprop=" +
             QUrl::toPercentEncoding("ids|content");
     this->RestoreQuery->Process();
+    this->RestoreLatestQuery = new ApiQuery(ActionQuery, edit->GetSite());
+    this->RestoreLatestQuery->Parameters = "prop=revisions&rvlimit=1&rvprop=" + QUrl::toPercentEncoding("ids|timestamp|user") +
+            "&titles=" + QUrl::toPercentEncoding(edit->Page->PageName);
+    this->RestoreLatestQuery->Process();
+    this->RestoreKnownRevisions = known_revisions;
     this->RestoreEdit = edit;
     this->RestoreEdit_RevertReason = reason;
     Syslog::HuggleLogs->Log(_l("main-log1", edit->Page->PageName));

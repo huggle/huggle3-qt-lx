@@ -472,6 +472,10 @@
   <string name="main-revert-newpage-title">Can&apos;t revert this</string>
   <string name="main-revert-newpage">This is a new page, so it can&apos;t be reverted. You can either tag it or delete it.</string>
   <string name="main-restore-text-fail">Unable to restore the revision, because there is no text available for it</string>
+  <string name="main-restore-latest-fail">Unable to restore the revision, because the current version of the page could not be checked: $1</string>
+  <string name="main-restore-newer-title">Newer edits</string>
+  <string name="main-restore-newer-text">There are newer edits to $1 that you have not seen, the last one was made by $2. Restoring the selected revision will remove them. Do you want to restore it anyway?</string>
+  <string name="main-restore-save-fail">Unable to restore the revision of $1: $2</string>
   <string name="main-restore-data-fail">Unable to restore the revision, because the wiki provided no data for the selected version</string>
   <string name="main-welcome-user">Welcome user</string>
   <string name="main-custom-reason-title">Revert edit using custom reason</string>

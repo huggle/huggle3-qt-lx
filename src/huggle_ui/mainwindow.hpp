@@ -418,7 +418,12 @@ namespace Huggle
 
         private:
             void closeTab(int tab);
+            //! Check if the data needed to restore a revision are ready and restore it, or ask user if there are newer edits
             void finishRestore();
+            //! Save the text of restored revision to wiki
+            void saveRestored();
+            //! Forget everything about the revision that is being restored
+            void cancelRestore();
             void createBrowserTab(const QString& name, int index);
             void changeCurrentBrowserTabTitle(const QString& name);
             //! When any button to warn current user is pressed it call this function
@@ -455,6 +460,12 @@ namespace Huggle
             QToolButton *welcomeToolButtonMenu = nullptr;
             QDateTime editLoadDateTime;
             QString RestoreEdit_RevertReason;
+            QString RestoreText;
+            //! Latest revision of the page that is overwritten by the restored one
+            QString RestoreBaseTimestamp;
+            int RestoreBaseRevID = WIKI_UNKNOWN_REVID;
+            //! Revisions of the page that user could see when they asked to restore one of them
+            QList<revid_ht> RestoreKnownRevisions;
             ReloginForm *fRelogin = nullptr;
             QTimer *wlt = nullptr;
             //! Status bar
@@ -478,6 +489,7 @@ namespace Huggle
             //! List of all edits that are kept in history, so that we can track them and delete them
             QList<WikiEdit*> Historical;
             Collectable_SmartPtr<ApiQuery> RestoreQuery;
+            Collectable_SmartPtr<ApiQuery> RestoreLatestQuery;
             Collectable_SmartPtr<WikiEdit> RestoreEdit;
             //! New edit to the displayed page, that is going to be shown once user closes the dialog that is open
             Collectable_SmartPtr<WikiEdit> delayedRefreshEdit;
