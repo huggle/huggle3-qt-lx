@@ -46,6 +46,8 @@ History::History(QWidget *parent) : QDockWidget(parent), ui(new Ui::History)
     this->ui->tableWidget->horizontalHeader()->setSelectionBehavior(QAbstractItemView::SelectRows);
     this->ui->tableWidget->verticalHeader()->setVisible(false);
     this->ui->tableWidget->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    // Everything in the context menu works with one item only
+    this->ui->tableWidget->setSelectionMode(QAbstractItemView::SingleSelection);
 #if QT_VERSION >= 0x050000
 // Qt5 code
     this->ui->tableWidget->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -77,13 +79,8 @@ void History::Undo(HistoryItem *hist)
     }
     if (hist == nullptr)
     {
-        // we need to get a currently selected item
-        if (this->CurrentItem < 0 || this->CurrentItem >= this->Items.count())
-        {
-            Syslog::HuggleLogs->ErrorLog(_l("history-not-found"));
-            return;
-        }
-        hist = this->Items.at(this->CurrentItem);
+        Syslog::HuggleLogs->ErrorLog(_l("history-not-found"));
+        return;
     }
     if (hist->Undone)
     {
@@ -155,13 +152,17 @@ void History::ContextMenu(const QPoint &position)
     menu.addAction(show);
     menu.addAction(undo);
     menu.addAction(clean);
+    // New items can be inserted while the menu is open, so remember what it was opened for
+    Collectable_SmartPtr<HistoryItem> item = this->getSelectedItem();
+    show->setEnabled(item != nullptr);
+    undo->setEnabled(item != nullptr);
     QAction *selection = menu.exec(g_);
     if (selection == undo)
     {
-        this->Undo(nullptr);
+        this->Undo(item);
     } else if (selection == show)
     {
-        this->ShowEdit();
+        this->ShowEdit(item);
     } else if (selection == clean)
     {
         this->DeleteItems();
@@ -187,8 +188,10 @@ void History::Tick()
         // we finished reverting the edit
         this->RevertingItem->Undone = true;
         Syslog::HuggleLogs->Log(_l("history-undone", this->RevertingItem->Target));
-        int position = this->ui->tableWidget->rowCount() - this->RevertingItem->ID;
-        this->ui->tableWidget->setItem(position, 3, new QTableWidgetItem("Undone"));
+        int position = this->Items.indexOf(this->RevertingItem);
+        // It's not there if the list was cleared meanwhile
+        if (position >= 0)
+            this->ui->tableWidget->setItem(position, 3, new QTableWidgetItem("Undone"));
         // we need to delete all queries now
         this->qSelf.Delete();
         // if we don't delete this it will stop working
@@ -314,11 +317,6 @@ void History::Prepend(HistoryItem *item)
     this->ui->tableWidget->resizeRowToContents(0);
 }
 
-void Huggle::History::on_tableWidget_clicked(const QModelIndex &index)
-{
-    this->CurrentItem = index.row();
-}
-
 void History::DeleteItems()
 {
     while (this->Items.count() > 0)
@@ -328,8 +326,6 @@ void History::DeleteItems()
         this->Items.removeAt(0);
         hi->DecRef();
     }
-    // Removal of rows changes the selection, so this has to be done after it
-    this->CurrentItem = -1;
 }
 
 void History::Fail()
@@ -340,44 +336,42 @@ void History::Fail()
     this->timerRetrievePageInformation->stop();
 }
 
-void History::on_tableWidget_itemSelectionChanged()
+HistoryItem *History::getSelectedItem()
 {
-    if (this->ui->tableWidget->selectedItems().isEmpty())
-        return;
-    this->CurrentItem = this->ui->tableWidget->selectedItems().at(0)->row();
+    QList<QTableWidgetItem*> selected = this->ui->tableWidget->selectedItems();
+    if (selected.isEmpty())
+        return nullptr;
+    return this->Items.value(selected.at(0)->row(), nullptr);
 }
 
-void History::ShowEdit()
+void History::ShowEdit(HistoryItem *item)
 {
     if (this->DisplayedEdit != nullptr)
     {
         this->timerDisplayEditFromHistLs->stop();
     }
-    // now the tricky part is here, we need to get an undo item and display it
-    HistoryItem *hi;
-    if (this->CurrentItem < 0 || this->CurrentItem >= this->Items.count())
+    if (item == nullptr)
     {
         Syslog::HuggleLogs->ErrorLog(_l("history-no-item-selected"));
         return;
     }
-    hi = this->Items.at(this->CurrentItem);
-    QString page = hi->Target;
+    QString page = item->Target;
     Collectable_SmartPtr<WikiEdit> edit;
-    switch (hi->Type)
+    switch (item->Type)
     {
         case HistoryMessage:
             page = "User_talk:" + page;
         case HistoryEdit:
         case HistoryRollback:
             // let's see if we know this edit
-            edit = WikiEdit::FromCacheByRevID(hi->RevID);
+            edit = WikiEdit::FromCacheByRevID(item->RevID);
             if (edit == nullptr)
             {
                 // if we don't know it we need to create it
                 edit = new WikiEdit();
-                edit->Page = new WikiPage(page, hi->GetSite());
-                edit->User = new WikiUser(hcfg->SystemConfig_UserName, hi->GetSite());
-                edit->RevID = hi->RevID;
+                edit->Page = new WikiPage(page, item->GetSite());
+                edit->User = new WikiUser(hcfg->SystemConfig_UserName, item->GetSite());
+                edit->RevID = item->RevID;
             }
             break;
         case HistoryUnknown:
@@ -404,6 +398,5 @@ void History::ShowEdit()
 
 void History::on_tableWidget_doubleClicked(const QModelIndex &index)
 {
-    this->CurrentItem = index.row();
-    this->ShowEdit();
+    this->ShowEdit(this->Items.value(index.row(), nullptr));
 }

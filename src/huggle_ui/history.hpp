@@ -45,6 +45,7 @@ namespace Huggle
         public:
             explicit History(QWidget *parent = 0);
             ~History();
+            //! Revert the change that was made by this item
             void Undo(HistoryItem *hist);
             //! Insert a new item to top of list
             void Prepend(HistoryItem *item);
@@ -54,14 +55,15 @@ namespace Huggle
             void ContextMenu(const QPoint& position);
             void Tick();
             void Display();
-            void on_tableWidget_clicked(const QModelIndex &index);
-            void on_tableWidget_itemSelectionChanged();
             void on_tableWidget_doubleClicked(const QModelIndex &index);
 
         private:
             void DeleteItems();
             void Fail();
-            void ShowEdit();
+            void ShowEdit(HistoryItem *item);
+            //! Returns item that is highlighted in the table, or null if there is none. Rows are moving as new items are inserted, so never
+            //! store the row number, only the item itself.
+            HistoryItem *getSelectedItem();
             QTimer *timerRetrievePageInformation;
             Collectable_SmartPtr<HistoryItem> RevertingItem;
             QTimer *timerDisplayEditFromHistLs;
@@ -72,7 +74,6 @@ namespace Huggle
             //! Used to revert edits we made
             Collectable_SmartPtr<RevertQuery> qSelf;
             Collectable_SmartPtr<WikiEdit> DisplayedEdit;
-            int CurrentItem = -200;
             Ui::History *ui;
     };
 }
