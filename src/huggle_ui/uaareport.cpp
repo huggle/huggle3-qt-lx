@@ -58,6 +58,23 @@ void UAAReport::SetUserForUAA(WikiUser *user)
     this->User = new WikiUser(user);
 }
 
+void UAAReport::reject()
+{
+    this->TimerCheck->stop();
+    if (this->qCheckUAAUser != nullptr)
+        this->qCheckUAAUser->Kill();
+    this->qCheckUAAUser.Delete();
+    // Once the report was sent it can't be cancelled anymore, so in that case keep waiting for the result, in order to let user know if it fails
+    if (this->qUAAEdit == nullptr)
+    {
+        this->Timer->stop();
+        if (this->qUAApage != nullptr)
+            this->qUAApage->Kill();
+        this->qUAApage.Delete();
+    }
+    HW::reject();
+}
+
 void UAAReport::getPageContents()
 {
     if (this->User == nullptr)
@@ -114,6 +131,8 @@ void UAAReport::onTick()
     this->qUAAEdit = WikiUtil::EditPage(this->User->GetSite()->GetProjectConfig()->UAAP, this->reportPageContents, uaasum, true, timestamp, 0,
                                         WIKI_UNKNOWN_REVID, true);
     Huggle::Syslog::HuggleLogs->Log(_l("uaa-reporting", this->User->Username));
+    // It's too late to cancel it now
+    this->ui->btnCancel->setText(_l("uaa-close"));
 }
 
 void UAAReport::checkReportSaved()
@@ -128,7 +147,6 @@ void UAAReport::checkReportSaved()
     this->Timer->stop();
     this->qUAAEdit.Delete();
     this->ui->btnReport->setText(_l("uaa-reported"));
-    this->ui->btnCancel->setText(_l("uaa-close"));
 }
 
 bool UAAReport::insertUsername()
@@ -194,6 +212,7 @@ void UAAReport::failed(QString reason)
     this->qUAAEdit.Delete();
     // Let the user try it again
     this->setFormEnabled(true);
+    this->ui->btnCancel->setText(_l("cancel"));
     QMessageBox m_;
     m_.setWindowTitle("Unable to report user to UAA");
     m_.setText("Unable to report the user: " + reason);
@@ -219,7 +238,7 @@ void UAAReport::on_btnReport_clicked()
 
 void UAAReport::on_btnCancel_clicked()
 {
-    this->hide();
+    this->reject();
 }
 
 void UAAReport::on_btnCheck_clicked()

@@ -40,6 +40,8 @@ namespace Huggle
             //! I don't have much of a clue why this is here lol, but I know the dialog can't be initialised from mainwindow without this
             // Who are you? It's there because we must somehow set user to this class I guess --Petrb
             void SetUserForUAA(WikiUser *user);
+            //! Called when the form is closed in any way, cancels the report unless it was already sent
+            void reject() override;
         private slots:
             void on_btnReport_clicked();
             void on_btnCancel_clicked();

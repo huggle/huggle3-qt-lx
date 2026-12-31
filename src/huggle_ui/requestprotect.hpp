@@ -37,6 +37,8 @@ namespace Huggle
         public:
             explicit RequestProtect(WikiPage *wikiPage, QWidget *parent = nullptr);
             ~RequestProtect() override;
+            //! Called when the form is closed in any way, cancels the request unless it was already sent
+            void reject() override;
         private slots:
             void Tick();
             void on_pushButton_RequestProtection_clicked();

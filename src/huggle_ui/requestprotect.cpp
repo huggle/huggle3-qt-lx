@@ -36,9 +36,25 @@ RequestProtect::RequestProtect(WikiPage *wikiPage, QWidget *parent) : HW("reques
 
 RequestProtect::~RequestProtect()
 {
+    // The page may be still being saved, if that fails there will be nobody but the query itself to report it
+    if (this->qEditRFP != nullptr)
+        this->qEditRFP->DetachCallbacks();
     delete this->tm;
     delete this->page;
     delete this->ui;
+}
+
+void RequestProtect::reject()
+{
+    // Once the request was sent it can't be cancelled anymore, so in that case keep waiting for the result, in order to let user know if it fails
+    if (this->qEditRFP == nullptr)
+    {
+        this->tm->stop();
+        if (this->qRFPPage != nullptr)
+            this->qRFPPage->Kill();
+        this->qRFPPage.Delete();
+    }
+    HW::reject();
 }
 
 void RequestProtect::Tick()
@@ -111,6 +127,8 @@ void RequestProtect::Tick()
         // we no longer need the query we used
         this->qRFPPage = nullptr;
         this->ui->pushButton_RequestProtection->setText(_l("requesting"));
+        // It's too late to cancel it now
+        this->ui->pushButton_Cancel->setText(_l("close"));
         // let's edit the page now
         if (this->page->GetSite()->GetProjectConfig()->RFPP_Section == 0)
         {
@@ -133,7 +151,6 @@ void RequestProtect::Tick()
             return;
         }
         this->ui->pushButton_RequestProtection->setText(_l("requested"));
-        this->ui->pushButton_Cancel->setText(_l("close"));
         this->tm->stop();
     }
 }
@@ -159,6 +176,7 @@ void RequestProtect::Fail(const QString &message)
     this->tm->stop();
     this->ui->pushButton_RequestProtection->setEnabled(true);
     this->ui->pushButton_RequestProtection->setText(_l("request"));
+    this->ui->pushButton_Cancel->setText(_l("cancel"));
 }
 
 void RequestProtect::on_pushButton_RequestProtection_clicked()
@@ -184,5 +202,5 @@ void RequestProtect::on_pushButton_RequestProtection_clicked()
 
 void RequestProtect::on_pushButton_Cancel_clicked()
 {
-    this->close();
+    this->reject();
 }
