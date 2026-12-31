@@ -157,6 +157,9 @@ void Message::processNextStep()
         }
         this->processTalkPageRetrieval();
         this->query.Delete();
+        // If the page couldn't be retrieved we must not continue, otherwise it would be replaced with just this message
+        if (this->isDone())
+            return;
         // we should be able to finish sending now
         this->processSend();
         return;

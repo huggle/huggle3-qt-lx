@@ -24,6 +24,7 @@
 #include <huggle_core/hugglefeedproviderxml.hpp>
 #include <huggle_core/huggleparser.hpp>
 #include <huggle_core/localization.hpp>
+#include <huggle_core/message.hpp>
 #include <huggle_core/hugglequeuefilter.hpp>
 #include <huggle_core/userconfiguration.hpp>
 #include <huggle_core/configuration.hpp>
@@ -130,6 +131,8 @@ class HuggleTest : public QObject
         void testCaseConfigurationParsedAgain_data();
         void testCaseConfigurationParsedAgain();
         void testCaseSameUserOnMultipleSites();
+        void testCaseMessage_data();
+        void testCaseMessage();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -929,6 +932,8 @@ class TestWiki
         QList<QHash<QString, QString>> Edits;
         //! If not empty all edits fail with this error
         QString SessionError;
+        //! Return no revisions and no reason why there are none
+        bool IncompleteResult = false;
         //! Called before a request is processed
         std::function<void (const QHash<QString, QString>&)> OnRequest;
         Huggle::WikiSite *Site;
@@ -968,6 +973,10 @@ class TestWiki
                 this->OnRequest(parameters);
             if (parameters["action"] == "edit")
                 return this->edit(parameters);
+            if (this->IncompleteResult)
+                return "<api><query><pages><page/></pages></query></api>";
+            if (this->Revisions.isEmpty())
+                return "<api><query><pages><page missing=\"\"/></pages></query></api>";
             QString result;
             int requested = parameters["revids"].toInt();
             for (int id = this->Revisions.count(); id > 0; id--)
@@ -1098,6 +1107,41 @@ void HuggleTest::testCaseSoftwareRollback()
         QVERIFY(wiki.Revisions.isEmpty());
     else
         QCOMPARE(wiki.Revisions.last().Text, success ? QString("good text") : other.Text);
+}
+
+void HuggleTest::testCaseMessage_data()
+{
+    // What happens while the message is being delivered
+    QTest::addColumn<QString>("event");
+    QTest::addColumn<bool>("section");
+    QTest::addColumn<bool>("success");
+    // Text of the talk page once the message is processed
+    QTest::addColumn<QString>("text");
+    QString header = "== Title ==\n\n";
+    foreach (bool section, QList<bool>() << false << true)
+    {
+        QString name = section ? " section" : " append";
+        QString message = section ? header + "message" : QString("message");
+        QTest::newRow(("nothing" + name).toUtf8().data()) << "" << section << true << "old\n\n" + message;
+        QTest::newRow(("incomplete" + name).toUtf8().data()) << "incomplete" << section << false << "old";
+    }
+}
+
+void HuggleTest::testCaseMessage()
+{
+    QFETCH(QString, event);
+    QFETCH(bool, section);
+    QFETCH(bool, success);
+    QFETCH(QString, text);
+    TestWiki wiki;
+    wiki.Revisions << TestWiki::Revision { "Other", "old" };
+    wiki.IncompleteResult = event == "incomplete";
+
+    Huggle::WikiUser user("User", wiki.Site);
+    Huggle::Collectable_SmartPtr<Huggle::Message> message = Huggle::WikiUtil::MessageUser(&user, "message", "Title", "summary", section, nullptr, false, section);
+    QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), Huggle::QueryPool::HugglePool->Messages.isEmpty()));
+    QVERIFY(message->IsFailed() != success);
+    QCOMPARE(wiki.Revisions.isEmpty() ? QString() : wiki.Revisions.last().Text, text);
 }
 
 void HuggleTest::testCaseForceWarn_data()
