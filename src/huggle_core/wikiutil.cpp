@@ -380,10 +380,7 @@ static void RetrieveEditByRevid_Page_OK(Query *query)
     ApiQueryResultNode *revision_data = result->GetApiQueryResult()->GetNode("rev");
     ApiQueryResultNode *diff_text = result->GetApiQueryResult()->GetNode("diff");
     Collectable_SmartPtr<WikiEdit> edit;
-    if (diff_text == nullptr)
-    {
-        source_info->Fail("No diff was returned for query");
-    }
+    // Callbacks may delete the source, so exactly one of them must be called and only once
     if (revision_data == nullptr)
     {
         source_info->Fail("No revision was returned by query");
@@ -407,7 +404,9 @@ static void RetrieveEditByRevid_Page_OK(Query *query)
     QueryPool::HugglePool->PreProcessEdit(edit);
     // \bug now put the diff into the diff store, keep in mind that edit is still not postprocessed so many things are probably not going to be evaluated
     // we need to wait for post processing to finish here, it's just that there isn't really any simple way to accomplish that
-    edit->DiffText = diff_text->Value;
+    // there is no diff if the text of revision is hidden, that's not a problem because post processing retrieves the diff on its own
+    if (diff_text != nullptr)
+        edit->DiffText = diff_text->Value;
     source_info->success(edit, source_info->source, "");
 exit:
     delete source_info;

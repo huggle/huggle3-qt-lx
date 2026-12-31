@@ -149,6 +149,8 @@ class HuggleTest : public QObject
         void testCaseKilledQueryIsNotRestarted();
         void testCaseRetrieveEditByRevid_data();
         void testCaseRetrieveEditByRevid();
+        void testCaseRetrieveIncompleteEditByRevid_data();
+        void testCaseRetrieveIncompleteEditByRevid();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -991,6 +993,8 @@ class TestWiki
         QByteArray TokensResponse;
         //! All requests fail with HTTP error
         bool ServerError = false;
+        //! Diff is not available, this happens when the text of a revision is hidden
+        bool HiddenDiff = false;
         //! Return no revisions and no reason why there are none
         bool IncompleteResult = false;
         //! Called before a request is processed
@@ -1068,7 +1072,7 @@ class TestWiki
                 if (!requested || requested == id)
                     result += "<rev revid=\"" + QString::number(id) + "\" timestamp=\"" + getTimestamp(id) + "\"" +
                               (this->Revisions[id - 1].User.isEmpty() ? QString(" userhidden=\"\"") : " user=\"" + this->Revisions[id - 1].User + "\"") +
-                              ">" + this->Revisions[id - 1].Text.toHtmlEscaped() + (parameters.contains("rvdiffto") ? "<diff>changes</diff>" : "") + "</rev>";
+                              ">" + this->Revisions[id - 1].Text.toHtmlEscaped() + (parameters.contains("rvdiffto") && !this->HiddenDiff ? "<diff>changes</diff>" : "") + "</rev>";
             }
             return ("<api><query><pages><page><revisions>" + result + "</revisions></page></pages></query></api>").toUtf8();
         }
@@ -1706,6 +1710,36 @@ void HuggleTest::testCaseRetrieveEditByRevid()
         QCOMPARE(edit->Status, Huggle::StatusPreProcessed);
     }
     QCOMPARE(Huggle::WikiEdit::EditList.count(), known + 2);
+}
+
+void HuggleTest::testCaseRetrieveIncompleteEditByRevid_data()
+{
+    QTest::addColumn<int>("revision");
+    QTest::addColumn<bool>("diff");
+    // Empty if the edit should be retrieved
+    QTest::addColumn<QString>("error");
+    // Diff is downloaded again when the edit is being processed, so it isn't necessary here
+    QTest::newRow("no diff") << 2 << false << "";
+    QTest::newRow("no revision") << 20 << true << "No revision was returned by query (revision 20)";
+}
+
+void HuggleTest::testCaseRetrieveIncompleteEditByRevid()
+{
+    QFETCH(int, revision);
+    QFETCH(bool, diff);
+    QFETCH(QString, error);
+    TestWiki wiki;
+    wiki.HiddenDiff = !diff;
+    wiki.Revisions << TestWiki::Revision { "Good", "good text" } << TestWiki::Revision { "Vandal", "bad text" };
+    RetrievedEdit result;
+    Huggle::WikiUtil::RetrieveEditByRevid(revision, wiki.Site, &result, reinterpret_cast<Huggle::WikiUtil::RetrieveEditByRevid_Callback>(RetrievedEdit::Success),
+                                          reinterpret_cast<Huggle::WikiUtil::RetrieveEditByRevid_Callback>(RetrievedEdit::Error));
+    QTRY_VERIFY(!result.Edits.isEmpty() || !result.Errors.isEmpty());
+    // Only one callback can be called and only once, because it may delete the source
+    QCOMPARE(result.Errors, error.isEmpty() ? QStringList() : QStringList(error));
+    QCOMPARE(result.Edits.count(), error.isEmpty() ? 1 : 0);
+    if (!result.Edits.isEmpty())
+        QVERIFY(result.Edits[0]->DiffText.isEmpty());
 }
 
 void HuggleTest::testCaseForceWarn_data()
