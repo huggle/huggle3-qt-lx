@@ -259,6 +259,8 @@ void LoginForm::removeQueries()
     this->wlQueries.clear();
     this->LoginQueries.clear();
     this->qCurrentLoginRequest.Delete();
+    // Next attempt to login must download the global config again, this query may have failed
+    this->qConfig.Delete();
 }
 
 void LoginForm::CancelLogin()
@@ -634,7 +636,6 @@ bool LoginForm::retrieveGlobalConfig()
                 return true;
             }
             Syslog::HuggleLogs->DebugLog(data->Value);
-            this->qConfig.Delete();
             this->displayError(_l("login-error-global"));
             return false;
         }
