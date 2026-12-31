@@ -62,17 +62,17 @@ namespace Huggle
             Default
         };
 
-        enum Token
-        {
-            TokenLogin,
-            TokenCsrf,
-            TokenRollback,
-            TokenPatrol,
-            TokenWatch
-        };
-
             Q_OBJECT
         public:
+            enum Token
+            {
+                TokenLogin,
+                TokenCsrf,
+                TokenRollback,
+                TokenPatrol,
+                TokenWatch
+            };
+
             explicit ApiQuery(Action action, WikiSite *site);
             ~ApiQuery() override;
             Action GetAction();
@@ -94,6 +94,8 @@ namespace Huggle
             QString QueryTypeToString() override;
             QString GetURL();
             void SetParam(const QString& name, const QString& value);
+            //! Add a token to parameters. If there is no value, the one that is known at the time the query is sent is used, so that it's correct
+            //! even if the query is restarted after a new login
             void SetToken(Token token, QString name = "", QString value = "");
             bool EnforceLogin = true;
             //! Whether the query is going to edit any data in wiki
@@ -122,9 +124,12 @@ namespace Huggle
             QString getAssertPartSuffix();
             //! Check if return format is supported by huggle
             bool formatIsCurrentlySupported();
-            //! This is only needed when you are using rollback
-            void finishRollback();
+            //! All parameters including those that were set using SetParam and SetToken
+            QString getRequestParameters();
+            QString getToken(Token token);
             QHash<QString, QString> params;
+            //! Tokens that are filled in when the query is sent
+            QHash<QString, Token> tokens;
             Action _action = ActionQuery;
             QString actionPart;
             QByteArray temp;

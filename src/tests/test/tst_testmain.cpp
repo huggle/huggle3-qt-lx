@@ -137,6 +137,16 @@ class HuggleTest : public QObject
         void testCaseWarningConflict();
         void testCaseMessage_data();
         void testCaseMessage();
+        void testCaseRollbackAfterLogin_data();
+        void testCaseRollbackAfterLogin();
+        void testCaseMessageAfterLogin_data();
+        void testCaseMessageAfterLogin();
+        void testCaseWatchlistAfterLogin_data();
+        void testCaseWatchlistAfterLogin();
+        void testCaseLoginToOneOfSites();
+        void testCaseTokensNotRetrieved_data();
+        void testCaseTokensNotRetrieved();
+        void testCaseKilledQueryIsNotRestarted();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -903,7 +913,7 @@ class TestWiki
             this->Site->MediawikiVersion = Huggle::Version("1.43.0");
             // This is deleted by the site
             this->Site->UserConfig = new Huggle::UserConfiguration();
-            this->Site->ProjectConfig->Token_Csrf = "token";
+            this->setTokens(this->Site);
             // This has no default value, it's normally set while loading the configuration
             hcfg->UserConfig->Watchlist = Huggle::WatchlistOption_NoChange;
             QObject::connect(&this->server, &QTcpServer::newConnection, &this->server, [this]() { this->accept(); });
@@ -923,12 +933,37 @@ class TestWiki
         void Login()
         {
             this->SessionError = "";
-            this->Site->ProjectConfig->IsLoggedIn = true;
-            this->Site->ProjectConfig->Token_Csrf = "token2";
-            QList<Huggle::Collectable_SmartPtr<Huggle::Query>> pending = Huggle::Query::PendingRestart;
-            Huggle::Query::PendingRestart.clear();
-            foreach (Huggle::Collectable_SmartPtr<Huggle::Query> query, pending)
-                query->Restart();
+            this->Token = "token" + QString::number(++this->logins);
+            this->Login(this->Site);
+        }
+
+        void Login(Huggle::WikiSite *site)
+        {
+            site->ProjectConfig->IsLoggedIn = true;
+            Huggle::WikiUtil::RetrieveTokens(site);
+        }
+
+        //! Create another site, it has the same page
+        Huggle::WikiSite *AddSite(const QString &name)
+        {
+            Huggle::WikiSite *site = this->sites.Add(name, this->Site->URL);
+            site->SupportHttps = false;
+            site->MediawikiVersion = this->Site->MediawikiVersion;
+            // This is deleted by the site
+            site->UserConfig = new Huggle::UserConfiguration();
+            this->setTokens(site);
+            return site;
+        }
+
+        //! Create a query that reverts the latest revision
+        Huggle::Collectable_SmartPtr<Huggle::RevertQuery> Revert(Huggle::WikiSite *site)
+        {
+            Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = new Huggle::WikiEdit();
+            edit->Page = new Huggle::WikiPage("Test", site);
+            edit->User = new Huggle::WikiUser(this->Revisions.last().User, site);
+            edit->RevID = this->Revisions.count();
+            site->ProjectConfig->Rights << "rollback";
+            return new Huggle::RevertQuery(edit, site);
         }
 
         //! Time of a revision, all of them were made just now
@@ -942,8 +977,16 @@ class TestWiki
         QList<Revision> Revisions;
         //! Parameters of all edits that were requested
         QList<QHash<QString, QString>> Edits;
-        //! If not empty all edits fail with this error
+        //! Parameters of all rollbacks that were requested
+        QList<QHash<QString, QString>> Rollbacks;
+        //! Parameters of all changes of watchlist that were requested
+        QList<QHash<QString, QString>> Watches;
+        //! If not empty everything that changes the wiki fails with this error
         QString SessionError;
+        //! The only valid token
+        QString Token = "token";
+        //! Response to request for tokens, if it's not empty
+        QByteArray TokensResponse;
         //! Return no revisions and no reason why there are none
         bool IncompleteResult = false;
         //! Called before a request is processed
@@ -951,6 +994,14 @@ class TestWiki
         Huggle::WikiSite *Site;
 
     private:
+        void setTokens(Huggle::WikiSite *site)
+        {
+            site->ProjectConfig->Token_Csrf = this->Token;
+            site->ProjectConfig->Token_Rollback = this->Token;
+            site->ProjectConfig->Token_Watch = this->Token;
+            site->ProjectConfig->Token_Patrol = this->Token;
+        }
+
         void accept()
         {
             QTcpSocket *client = this->server.nextPendingConnection();
@@ -985,6 +1036,23 @@ class TestWiki
                 this->OnRequest(parameters);
             if (parameters["action"] == "edit")
                 return this->edit(parameters);
+            if (parameters["action"] == "rollback")
+                return this->rollback(parameters);
+            if (parameters["action"] == "watch")
+            {
+                this->Watches << parameters;
+                QString error = this->getSessionError(parameters);
+                return error.isEmpty() ? "<api><watch title=\"Test\" watched=\"\"/></api>" : getError(error);
+            }
+            if (parameters["meta"] == "tokens")
+            {
+                if (!this->TokensResponse.isEmpty())
+                    return this->TokensResponse;
+                QString tokens;
+                for (const QString &name : parameters["type"].split("|"))
+                    tokens += " " + name + "token=\"" + this->Token + "\"";
+                return ("<api><query><tokens" + tokens + "/></query></api>").toUtf8();
+            }
             if (this->IncompleteResult)
                 return "<api><query><pages><page/></pages></query></api>";
             if (this->Revisions.isEmpty())
@@ -1001,11 +1069,38 @@ class TestWiki
             return ("<api><query><pages><page><revisions>" + result + "</revisions></page></pages></query></api>").toUtf8();
         }
 
+        static QByteArray getError(const QString &code)
+        {
+            return ("<api><error code=\"" + code + "\" info=\"test\"/></api>").toUtf8();
+        }
+
+        QString getSessionError(const QHash<QString, QString> &parameters) const
+        {
+            if (this->SessionError.isEmpty() && parameters["token"] != this->Token)
+                return "badtoken";
+            return this->SessionError;
+        }
+
+        QByteArray rollback(const QHash<QString, QString> &parameters)
+        {
+            this->Rollbacks << parameters;
+            QString error = this->getSessionError(parameters);
+            if (error.isEmpty() && this->Revisions.last().User != parameters["user"])
+                error = "alreadyrolled";
+            if (!error.isEmpty())
+                return getError(error);
+            int id = this->Revisions.count() - 1;
+            while (this->Revisions[id].User == parameters["user"])
+                id--;
+            this->Revisions << Revision { "Me", this->Revisions[id].Text };
+            return "<api><rollback title=\"Test\"/></api>";
+        }
+
         QByteArray edit(const QHash<QString, QString> &parameters)
         {
             this->Edits << parameters;
             int latest = this->Revisions.count();
-            QString error = this->SessionError;
+            QString error = this->getSessionError(parameters);
             if (error.isEmpty() && !latest && parameters.contains("nocreate"))
                 error = "missingtitle";
             if (error.isEmpty() && latest && parameters.contains("createonly"))
@@ -1016,8 +1111,11 @@ class TestWiki
             if (error.isEmpty() && parameters.contains("basetimestamp") && parameters["basetimestamp"] != getTimestamp(latest))
                 error = "editconflict";
             if (!error.isEmpty())
-                return ("<api><error code=\"" + error + "\" info=\"test\"/></api>").toUtf8();
-            this->Revisions << Revision { "Me", parameters["text"] };
+                return getError(error);
+            QString text = parameters["text"];
+            if (parameters["section"] == "new")
+                text = (latest ? this->Revisions.last().Text + "\n\n" : QString()) + "== " + parameters["sectiontitle"] + " ==\n\n" + text;
+            this->Revisions << Revision { "Me", text };
             return "<api><edit result=\"Success\"/></api>";
         }
 
@@ -1026,6 +1124,7 @@ class TestWiki
         Huggle::Localizations localizations;
         TestSites sites;
         QTcpServer server;
+        int logins = 1;
 };
 
 void HuggleTest::testCaseEditIsRestartedAfterLogin_data()
@@ -1298,6 +1397,248 @@ void HuggleTest::testCaseMessage()
     QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), Huggle::QueryPool::HugglePool->Messages.isEmpty()));
     QVERIFY(message->IsFailed() != success);
     QCOMPARE(wiki.Revisions.isEmpty() ? QString() : wiki.Revisions.last().Text, text);
+}
+
+static QStringList getSessionErrors()
+{
+    return QStringList() << "assertuserfailed" << "assertnameduserfailed" << "badtoken";
+}
+
+void HuggleTest::testCaseRollbackAfterLogin_data()
+{
+    // Error returned by the rollback, or what is being done when something else finds out that the session has expired
+    QTest::addColumn<QString>("event");
+    QTest::addColumn<bool>("software_rollback");
+    // Whether somebody else changes the page before the user is logged in again
+    QTest::addColumn<bool>("changed");
+    foreach (bool changed, QList<bool>() << false << true)
+    {
+        QString suffix = changed ? " changed" : "";
+        foreach (const QString &error, getSessionErrors())
+            QTest::newRow((error + suffix).toUtf8().data()) << error << false << changed;
+        QTest::newRow(("during preflight" + suffix).toUtf8().data()) << "preflight" << false << changed;
+        QTest::newRow(("during preflight, software rollback" + suffix).toUtf8().data()) << "preflight" << true << changed;
+        QTest::newRow(("while retrieving old revision" + suffix).toUtf8().data()) << "retrieve" << true << changed;
+    }
+}
+
+void HuggleTest::testCaseRollbackAfterLogin()
+{
+    QFETCH(QString, event);
+    QFETCH(bool, software_rollback);
+    QFETCH(bool, changed);
+    TestWiki wiki;
+    wiki.Revisions << TestWiki::Revision { "Good", "good text" } << TestWiki::Revision { "Vandal", "bad text" };
+    if (event != "preflight" && event != "retrieve")
+        wiki.SessionError = event;
+    wiki.OnRequest = [&](const QHash<QString, QString> &parameters)
+    {
+        if (event == "retrieve" && parameters.contains("revids"))
+            Huggle::Configuration::Logout(wiki.Site);
+    };
+
+    Huggle::Collectable_SmartPtr<Huggle::RevertQuery> query = wiki.Revert(wiki.Site);
+    query->SetUsingSR(software_rollback);
+    query->Process();
+    if (event == "preflight")
+        Huggle::Configuration::Logout(wiki.Site);
+    // User is warned when their edit is reverted
+    Huggle::Collectable_SmartPtr<Huggle::Message> message = Huggle::WikiUtil::MessageUser(query->GetEdit()->User, "message", "Title", "summary", true, query);
+
+    bool processed = false;
+    QVERIFY(QTest::qWaitFor([&]() { processed |= query->IsProcessed(); return !wiki.Site->ProjectConfig->IsLoggedIn; }));
+    // Nothing else is going to happen until the user logs in
+    QTest::qWait(400);
+    Huggle::WikiUtil::FinalizeMessages();
+    QVERIFY(!processed);
+    QVERIFY(!query->IsProcessed());
+    QCOMPARE(Huggle::QueryPool::HugglePool->Messages.count(), 1);
+    QCOMPARE(wiki.Revisions.count(), 2);
+
+    event = "";
+    if (changed)
+        wiki.Revisions << TestWiki::Revision { "Other", "changed text" };
+    wiki.Login();
+    QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), Huggle::QueryPool::HugglePool->Messages.isEmpty()));
+    QVERIFY(query->IsProcessed());
+    QVERIFY2(query->IsFailed() == changed, query->GetFailureReason().toUtf8().data());
+    QCOMPARE(message->IsFailed(), changed);
+    if (changed)
+    {
+        QCOMPARE(wiki.Revisions.count(), 3);
+        return;
+    }
+    QCOMPARE(wiki.Revisions.count(), 4);
+    QCOMPARE(wiki.Revisions[2].Text, QString("good text"));
+    QVERIFY(wiki.Revisions[3].Text.endsWith("message"));
+    if (!software_rollback)
+        QCOMPARE(wiki.Rollbacks.last()["token"], QString("token2"));
+}
+
+void HuggleTest::testCaseMessageAfterLogin_data()
+{
+    // Error returned by the edit, or what is being done when something else finds out that the session has expired
+    QTest::addColumn<QString>("event");
+    // Whether the message is sent as a new section, or together with whole page
+    QTest::addColumn<bool>("section");
+    foreach (bool section, QList<bool>() << false << true)
+    {
+        QString suffix = section ? " section" : " page";
+        foreach (const QString &error, getSessionErrors())
+            QTest::newRow((error + suffix).toUtf8().data()) << error << section;
+        QTest::newRow(("before it's sent" + suffix).toUtf8().data()) << "before" << section;
+    }
+    QTest::newRow("while retrieving talk page") << "retrieve" << false;
+}
+
+void HuggleTest::testCaseMessageAfterLogin()
+{
+    QFETCH(QString, event);
+    QFETCH(bool, section);
+    TestWiki wiki;
+    wiki.Revisions << TestWiki::Revision { "Other", "content" };
+    if (event == "before")
+        Huggle::Configuration::Logout(wiki.Site);
+    else if (event != "retrieve")
+        wiki.SessionError = event;
+    wiki.OnRequest = [&](const QHash<QString, QString> &parameters)
+    {
+        if (event == "retrieve" && parameters["action"] == "query" && !parameters.contains("meta"))
+            Huggle::Configuration::Logout(wiki.Site);
+    };
+
+    Huggle::WikiUser user("User", wiki.Site);
+    Huggle::Collectable_SmartPtr<Huggle::Message> message = Huggle::WikiUtil::MessageUser(&user, "message", "Title", "summary", section, nullptr, false, false);
+    QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), !wiki.Site->ProjectConfig->IsLoggedIn));
+    // Nothing else is going to happen until the user logs in
+    QTest::qWait(200);
+    Huggle::WikiUtil::FinalizeMessages();
+    QCOMPARE(Huggle::QueryPool::HugglePool->Messages.count(), 1);
+    QVERIFY(!message->IsFailed());
+    QCOMPARE(wiki.Revisions.count(), 1);
+
+    event = "";
+    // Changes that were made meanwhile must not be lost
+    wiki.Revisions << TestWiki::Revision { "Other", "changed content" };
+    wiki.Login();
+    QTRY_VERIFY((Huggle::WikiUtil::FinalizeMessages(), Huggle::QueryPool::HugglePool->Messages.isEmpty()));
+    QVERIFY2(!message->IsFailed(), message->ErrorText.toUtf8().data());
+    QCOMPARE(wiki.Edits.last()["token"], QString("token2"));
+    QCOMPARE(wiki.Revisions.count(), 3);
+    QCOMPARE(wiki.Revisions.last().Text, section ? QString("changed content\n\n== Title ==\n\nmessage") : QString("changed content\n\nmessage"));
+}
+
+void HuggleTest::testCaseWatchlistAfterLogin_data()
+{
+    QTest::addColumn<QString>("error");
+    foreach (const QString &error, getSessionErrors())
+        QTest::newRow(error.toUtf8().data()) << error;
+}
+
+void HuggleTest::testCaseWatchlistAfterLogin()
+{
+    QFETCH(QString, error);
+    TestWiki wiki;
+    wiki.SessionError = error;
+    Huggle::WikiPage page("Test", wiki.Site);
+    Huggle::Collectable_SmartPtr<Huggle::ApiQuery> query = Huggle::WikiUtil::Watchlist(&page);
+    Huggle::QueryPool *pool = Huggle::QueryPool::HugglePool;
+    QTRY_VERIFY((pool->CheckQueries(), !wiki.Site->ProjectConfig->IsLoggedIn));
+    pool->CheckQueries();
+    QCOMPARE(pool->PendingWatches.count(), 1);
+
+    wiki.Login();
+    QTRY_VERIFY((pool->CheckQueries(), pool->PendingWatches.isEmpty()));
+    QVERIFY2(!query->IsFailed(), query->GetFailureReason().toUtf8().data());
+    // It would ask user to log in over and over with the old token
+    QVERIFY(wiki.Site->ProjectConfig->IsLoggedIn);
+    QCOMPARE(wiki.Watches.count(), 2);
+    QCOMPARE(wiki.Watches[1]["token"], QString("token2"));
+    QCOMPARE(wiki.Watches[1]["titles"], QString("Test"));
+}
+
+void HuggleTest::testCaseLoginToOneOfSites()
+{
+    TestWiki wiki;
+    wiki.Revisions << TestWiki::Revision { "Good", "good text" } << TestWiki::Revision { "Vandal", "bad text" };
+    Huggle::WikiSite *site = wiki.AddSite("other");
+    Huggle::Configuration::Logout(wiki.Site);
+    Huggle::Configuration::Logout(site);
+    Huggle::Collectable_SmartPtr<Huggle::RevertQuery> query = wiki.Revert(site);
+    query->Process();
+    Huggle::Collectable_SmartPtr<Huggle::EditQuery> edit = new Huggle::EditQuery();
+    edit->Page = new Huggle::WikiPage("Test", site);
+    edit->Text = "text";
+    edit->Suspend();
+
+    wiki.Login();
+    QTRY_VERIFY(!wiki.Site->ProjectConfig->Token_Csrf.isEmpty());
+    QCOMPARE(query->GetStatus(), Huggle::Query::StatusIsSuspended);
+    QCOMPARE(edit->GetStatus(), Huggle::Query::StatusIsSuspended);
+
+    // Edit would be in conflict with the revert
+    edit->Kill();
+    wiki.Login(site);
+    QTRY_VERIFY(query->IsProcessed());
+    QVERIFY2(!query->IsFailed(), query->GetFailureReason().toUtf8().data());
+    QCOMPARE(wiki.Revisions.last().Text, QString("good text"));
+}
+
+void HuggleTest::testCaseTokensNotRetrieved_data()
+{
+    QTest::addColumn<QByteArray>("response");
+    QTest::newRow("error") << QByteArray("<api><error code=\"internal_api_error\" info=\"test\"/></api>");
+    QTest::newRow("no tokens") << QByteArray("<api><query/></api>");
+    QTest::newRow("no data") << QByteArray(" ");
+}
+
+void HuggleTest::testCaseTokensNotRetrieved()
+{
+    QFETCH(QByteArray, response);
+    TestWiki wiki;
+    Huggle::ProjectConfiguration *config = wiki.Site->ProjectConfig;
+    wiki.Revisions << TestWiki::Revision { "Good", "good text" } << TestWiki::Revision { "Vandal", "bad text" };
+
+    // Old tokens can still be used if they are only being refreshed
+    wiki.TokensResponse = response;
+    int requests = 0;
+    wiki.OnRequest = [&](const QHash<QString, QString>&) { requests++; };
+    Huggle::WikiUtil::RetrieveTokens(wiki.Site);
+    QTRY_COMPARE(requests, 1);
+    QTest::qWait(100);
+    QVERIFY(config->IsLoggedIn);
+    QCOMPARE(config->Token_Csrf, QString("token"));
+
+    // There are no old tokens after the login, so it isn't possible to do anything
+    wiki.SessionError = "assertuserfailed";
+    Huggle::Collectable_SmartPtr<Huggle::RevertQuery> query = wiki.Revert(wiki.Site);
+    query->Process();
+    QTRY_VERIFY((query->IsProcessed(), !config->IsLoggedIn));
+    wiki.Login();
+    QTRY_VERIFY(!config->IsLoggedIn);
+    QVERIFY(!query->IsProcessed());
+
+    wiki.TokensResponse.clear();
+    wiki.Login();
+    QTRY_VERIFY(query->IsProcessed());
+    QVERIFY2(!query->IsFailed(), query->GetFailureReason().toUtf8().data());
+    QCOMPARE(wiki.Revisions.last().Text, QString("good text"));
+    QCOMPARE(config->Token_Patrol, QString("token3"));
+}
+
+void HuggleTest::testCaseKilledQueryIsNotRestarted()
+{
+    TestWiki wiki;
+    wiki.Revisions << TestWiki::Revision { "Good", "good text" } << TestWiki::Revision { "Vandal", "bad text" };
+    Huggle::Configuration::Logout(wiki.Site);
+    Huggle::Collectable_SmartPtr<Huggle::RevertQuery> query = wiki.Revert(wiki.Site);
+    query->Process();
+    query->Kill();
+    wiki.Login();
+    QTRY_VERIFY(!wiki.Site->ProjectConfig->Token_Csrf.isEmpty());
+    QTest::qWait(400);
+    QCOMPARE(query->GetStatus(), Huggle::Query::StatusKilled);
+    QCOMPARE(wiki.Revisions.count(), 2);
 }
 
 void HuggleTest::testCaseForceWarn_data()

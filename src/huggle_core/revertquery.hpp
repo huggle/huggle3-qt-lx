@@ -38,8 +38,6 @@ namespace Huggle
     {
             Q_OBJECT
         public:
-            static QString GetCustomRevertStatus(QueryResult *result_data, WikiSite *site, bool *failed, bool *suspend);
-
             RevertQuery(WikiSite *site);
             RevertQuery(WikiEdit *edit, WikiSite *site);
             ~RevertQuery() override;
@@ -65,6 +63,8 @@ namespace Huggle
         private:
             void displayError(QString error, QString reason = "");
             QString getCustomRevertStatus(bool *failed);
+            //! If user is not logged in, postpone this query until they are and return true
+            bool suspendIfLoggedOut();
             void preflightCheck();
             void evaluatePreflightCheck();
             bool evaluateRevertQueryResults();

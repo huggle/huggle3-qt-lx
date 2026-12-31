@@ -13,6 +13,7 @@
 #include "apiqueryresult.hpp"
 #include "configuration.hpp"
 #include "hooks.hpp"
+#include "localization.hpp"
 #include "exception.hpp"
 #include "editquery.hpp"
 #include "mediawiki.hpp"
@@ -213,7 +214,8 @@ Collectable_SmartPtr<ApiQuery> WikiUtil::Unwatchlist(WikiPage *page)
         wt->SetStatus(Query::StatusInError);
         return wt;
     }
-    wt->Parameters = "titles=" + page->EncodedName() + "&unwatch=1&token=" + QUrl::toPercentEncoding(page->GetSite()->GetProjectConfig()->Token_Watch);
+    wt->Parameters = "titles=" + page->EncodedName() + "&unwatch=1";
+    wt->SetToken(ApiQuery::TokenWatch);
     QueryPool::HugglePool->PendingWatches.append(wt);
     wt->Process();
     return wt;
@@ -233,7 +235,8 @@ Collectable_SmartPtr<ApiQuery> WikiUtil::Watchlist(WikiPage *page)
         wt->SetStatus(Query::StatusInError);
         return wt;
     }
-    wt->Parameters = "titles=" + page->EncodedName() + "&token=" + QUrl::toPercentEncoding(page->GetSite()->GetProjectConfig()->Token_Watch);
+    wt->Parameters = "titles=" + page->EncodedName();
+    wt->SetToken(ApiQuery::TokenWatch);
     QueryPool::HugglePool->PendingWatches.append(wt);
     wt->Process();
     return wt;
@@ -266,50 +269,80 @@ Collectable_SmartPtr<EditQuery> WikiUtil::AppendTextToPage(WikiPage *page, const
     return WikiUtil::AppendTextToPage(page->PageName, text, summary, minor, page->GetSite());
 }
 
+static WikiSite *GetSiteOfQuery(Query *query)
+{
+    EditQuery *edit = dynamic_cast<EditQuery*>(query);
+    if (edit != nullptr)
+        return edit->Page->GetSite();
+    MediaWikiObject *object = dynamic_cast<MediaWikiObject*>(query);
+    return object != nullptr ? object->GetSite() : nullptr;
+}
+
+//! Restart everything that was waiting for a login to this site
+static void RestartSuspendedQueries(WikiSite *site)
+{
+    // Queries can be suspended again while they are being restarted, so the list has to be emptied first
+    QList<Collectable_SmartPtr<Query>> pending = Query::PendingRestart;
+    Query::PendingRestart.clear();
+    foreach (Collectable_SmartPtr<Query> query, pending)
+    {
+        // Somebody could cancel it meanwhile
+        if (query->GetStatus() != Query::StatusIsSuspended)
+            continue;
+        WikiSite *query_site = GetSiteOfQuery(query);
+        if (query_site != nullptr && query_site != site)
+            Query::PendingRestart.append(query);
+        else
+            query->Restart();
+    }
+}
+
+static void TokensNotRetrieved(WikiSite *site, const QString &reason)
+{
+    Syslog::HuggleLogs->ErrorLog(_l("tokens-fail", site->Name, reason));
+    // If there is no old token either, nothing can be done until the user logs in again. Suspended queries keep waiting for that.
+    if (site->GetProjectConfig()->Token_Csrf.isEmpty())
+        site->GetProjectConfig()->IsLoggedIn = false;
+}
+
+static QString GetToken(ApiQuery *query, ApiQueryResultNode *tokens, const QString &type, const QString &old_token)
+{
+    QString name = query->GetSite()->Name;
+    if (!tokens->Attributes.contains(type + "token"))
+    {
+        HUGGLE_DEBUG1("No " + type + " for " + name + " result: " + query->Result->Data);
+        return old_token;
+    }
+    QString token = tokens->GetAttribute(type + "token");
+    HUGGLE_DEBUG("Token for " + name + " " + type + " " + token, 2);
+    return token;
+}
+
 static void FinishTokens(Query *token)
 {
     ApiQuery *q = dynamic_cast<ApiQuery*>(token);
     WikiSite *site = reinterpret_cast<WikiSite*>(token->CallbackOwner);
     ApiQueryResultNode *tokens = q->GetApiQueryResult()->GetNode("tokens");
-    if (tokens != nullptr)
+    if (tokens != nullptr && !tokens->GetAttribute("csrftoken").isEmpty())
     {
-        if (tokens->Attributes.contains("rollbacktoken"))
-        {
-            site->GetProjectConfig()->Token_Rollback = tokens->GetAttribute("rollbacktoken");
-            HUGGLE_DEBUG("Token for " + site->Name + " rollback " + site->GetProjectConfig()->Token_Rollback, 2);
-        } else
-        {
-            HUGGLE_DEBUG1("No rollback for " + site->Name + " result: " + q->Result->Data);
-        }
-        if (tokens->Attributes.contains("csrftoken"))
-        {
-            site->GetProjectConfig()->Token_Csrf = tokens->GetAttribute("csrftoken");
-            HUGGLE_DEBUG("Token for " + site->Name + " csrf " + site->GetProjectConfig()->Token_Csrf, 2);
-        } else
-        {
-            HUGGLE_DEBUG1("No csrf for " + site->Name + " result: " + q->Result->Data);
-        }
-        if (tokens->Attributes.contains("watchtoken"))
-        {
-            site->GetProjectConfig()->Token_Watch = tokens->GetAttribute("watchtoken");
-            HUGGLE_DEBUG("Token for " + site->Name + " watch " + site->GetProjectConfig()->Token_Watch, 2);
-        } else
-        {
-            HUGGLE_DEBUG1("No watch for " + site->Name + " result: " + q->Result->Data);
-        }
+        ProjectConfiguration *config = site->GetProjectConfig();
+        config->Token_Rollback = GetToken(q, tokens, "rollback", config->Token_Rollback);
+        config->Token_Csrf = GetToken(q, tokens, "csrf", config->Token_Csrf);
+        config->Token_Watch = GetToken(q, tokens, "watch", config->Token_Watch);
+        config->Token_Patrol = GetToken(q, tokens, "patrol", config->Token_Patrol);
+        RestartSuspendedQueries(site);
+    } else
+    {
+        TokensNotRetrieved(site, q->IsFailed() ? q->GetFailureReason() : _l("message-fail-token-2"));
     }
     token->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
     token->DecRef();
-    foreach (Collectable_SmartPtr<Query> qx, Query::PendingRestart)
-    {
-        qx->Restart();
-    }
-    Query::PendingRestart.clear();
 }
 
 static void FailureTokens(Query *token)
 {
-    Syslog::HuggleLogs->ErrorLog("Failed to process: " + token->GetFailureReason());
+    TokensNotRetrieved(reinterpret_cast<WikiSite*>(token->CallbackOwner), token->GetFailureReason());
+    token->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
     token->DecRef();
 }
 

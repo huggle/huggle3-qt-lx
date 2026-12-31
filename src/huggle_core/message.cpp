@@ -61,7 +61,7 @@ void Message::Send()
     if (!this->User)
         throw new Huggle::NullPointerException("local WikiUser User", BOOST_CURRENT_FUNCTION);
 
-    if (this->hasValidEditToken())
+    if (this->hasValidEditToken() || this->isLoggedOut())
     {
         // If this message has a dependency, we have to first wait for dependency to finish, otherwise we can deliver message
         if (this->Dependency != nullptr)
@@ -104,6 +104,12 @@ bool Message::hasValidEditToken()
     return (!this->User->GetSite()->GetProjectConfig()->Token_Csrf.isEmpty());
 }
 
+bool Message::isLoggedOut()
+{
+    // There is no login in developer mode
+    return !hcfg->DeveloperMode && !this->User->GetSite()->GetProjectConfig()->IsLoggedIn;
+}
+
 bool Message::isSending()
 {
     return (this->Status == Huggle::MessageStatus_SendingMessage);
@@ -140,11 +146,25 @@ void Message::processNextStep()
         return;
     }
 
+    if (this->Status == Huggle::MessageStatus_WaitingForLogin)
+    {
+        // Token is retrieved after the login
+        if (!this->isLoggedOut() && this->hasValidEditToken())
+            this->preflightCheck();
+        return;
+    }
+
     if (this->Status == Huggle::MessageStatus_RetrievingTalkPage && !this->previousTalkPageRetrieved)
     {
         // we need to finish retrieving of previous talk page
         if (!this->query->IsProcessed())
         {
+            return;
+        }
+        if (this->isLoggedOut())
+        {
+            // Session expired meanwhile
+            this->preflightCheck();
             return;
         }
         if (this->query->IsFailed())
@@ -181,15 +201,19 @@ void Message::processNextStep()
         {
             if (e != nullptr)
             {
-                // Check if reason why we failed wasn't time out
                 QString ec = e->GetAttribute("code", "no-ec");
-                if (ec == "badtoken")
+                if (this->query->GetApiQueryResult()->IsSessionExpired())
                 {
-                    //this->query->Suspend();
                     Configuration::Logout(this->query->GetSite());
-                    // We have to exit here for some weird reasons
-                    // this gets us to another session failure
-                    this->Fail(_l("editquery-invalid-token", this->User->GetTalk()));
+                    if (!this->isLoggedOut())
+                    {
+                        this->Fail(_l("editquery-invalid-token", this->User->GetTalk()));
+                        return;
+                    }
+                    HUGGLE_DEBUG1("Session expired while sending a message to " + this->User->Username + ", requesting a new login");
+                    // Nothing was sent
+                    this->sendAttempts--;
+                    this->preflightCheck();
                     return;
                 }
                 // Somebody else changed the page after we retrieved it. If the caller doesn't care which version of the page they
@@ -263,6 +287,14 @@ void Message::processNextStep()
 
 void Message::preflightCheck()
 {
+    if (this->isLoggedOut())
+    {
+        // There is no token now. Talk page can be changed before the user logs in, so it needs to be retrieved again.
+        this->previousTalkPageRetrieved = false;
+        this->query.Delete();
+        this->Status = MessageStatus_WaitingForLogin;
+        return;
+    }
     // check if we can directly append the data or if we need to fetch the previous page content before we do that
     if (this->isSavingWholePage() && !this->previousTalkPageRetrieved)
     {

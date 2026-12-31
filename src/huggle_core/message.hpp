@@ -30,7 +30,9 @@ namespace Huggle
         MessageStatus_Failed,
         MessageStatus_RetrievingTalkPage,
         MessageStatus_SendingMessage,
-        MessageStatus_WaitingForDependecy
+        MessageStatus_WaitingForDependecy,
+        //! Session has expired, message will be sent when the user logs in again
+        MessageStatus_WaitingForLogin
     };
 
     enum MessageError
@@ -96,6 +98,8 @@ namespace Huggle
             //! Valid token means that it is syntactically correct, not that it isn't expired
             virtual bool hasValidEditToken();
             virtual bool isSending();
+            //! Returns true if session has expired, user will be asked to log in again
+            bool isLoggedOut();
             //! This function perform several checks and if everything is ok, it automatically calls next functions that send the message
             virtual void preflightCheck();
             //! This function write the new text to a talk page assuming that all checks were passed

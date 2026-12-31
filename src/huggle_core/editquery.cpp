@@ -135,23 +135,20 @@ bool EditQuery::IsProcessed()
         ApiQueryResultNode *err = this->qEdit->GetApiQueryResult()->GetNode("error");
         ApiQueryResultNode *edit = this->qEdit->GetApiQueryResult()->GetNode("edit");
         bool failed = true;
+        if (this->qEdit->GetApiQueryResult()->IsSessionExpired())
+        {
+            // This query is going to be restarted once user is logged in again, so it isn't processed yet
+            HUGGLE_DEBUG1("Session expired while editing " + this->Page->PageName + ", requesting a new login");
+            this->Suspend();
+            Configuration::Logout(this->Page->GetSite());
+            this->qEdit.Delete();
+            return false;
+        }
         if (err != nullptr)
         {
             if (err->Attributes.contains("code"))
             {
                 QString ec = err->GetAttribute("code");
-                if (ec == "assertuserfailed" || ec == "badtoken")
-                {
-                    // Session has expired, this query is going to be restarted once user is logged in again, so it isn't processed yet
-                    if (ec == "badtoken")
-                        Syslog::HuggleLogs->ErrorLog(_l("editquery-invalid-token", this->Page->PageName));
-                    else
-                        HUGGLE_DEBUG1("Session expired requesting a new login");
-                    this->Suspend();
-                    Configuration::Logout(this->Page->GetSite());
-                    this->qEdit.Delete();
-                    return false;
-                }
                 this->Result = new QueryResult(true);
                 this->Result->SetError(HUGGLE_EUNKNOWN, ec == "editconflict" ? _l("edit-conflict") : ec);
                 this->processFailure();

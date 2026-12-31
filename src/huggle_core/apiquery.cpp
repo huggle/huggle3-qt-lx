@@ -15,7 +15,7 @@
 #include "apiqueryresult.hpp"
 #include "configuration.hpp"
 #include "syslog.hpp"
-#include "revertquery.hpp"
+#include "projectconfiguration.hpp"
 #include "exception.hpp"
 #include "localization.hpp"
 #include "generic.hpp"
@@ -58,8 +58,9 @@ void ApiQuery::constructUrl()
     {
         this->URL = Configuration::GetURLProtocolPrefix(this->GetSite()) + this->OverrideWiki + "api.php?action=" + this->actionPart;
     }
-    if (this->Parameters.length() > 0)
-        this->URL += "&" + this->Parameters;
+    QString parameters = this->getRequestParameters();
+    if (!parameters.isEmpty())
+        this->URL += "&" + parameters;
     // rawcontinue=1 is obsolete in modern MediaWiki API and causes HTTP 400 Bad Request
     switch (this->RequestFormat)
     {
@@ -113,21 +114,36 @@ QString ApiQuery::getAssertPartSuffix()
     return "";
 }
 
-// TODO: move this function to RevertQuery
-void ApiQuery::finishRollback()
+QString ApiQuery::getRequestParameters()
 {
-    bool Rollback_Failed, Require_Suspend;
-    this->CustomStatus = RevertQuery::GetCustomRevertStatus(this->Result, this->GetSite(), &Rollback_Failed, &Require_Suspend);
-    if (Require_Suspend)
+    QString result = this->Parameters;
+    foreach (const QString &name, this->params.keys())
+        result += "&" + name + "=" + QUrl::toPercentEncoding(this->params[name]);
+    foreach (const QString &name, this->tokens.keys())
+        result += "&" + name + "=" + QUrl::toPercentEncoding(this->getToken(this->tokens[name]));
+    // remove the leading symbol
+    if (result.startsWith("&"))
+        result = result.mid(1);
+    return result;
+}
+
+QString ApiQuery::getToken(Token token)
+{
+    ProjectConfiguration *config = this->GetSite()->GetProjectConfig();
+    switch (token)
     {
-        this->Suspend();
-        return;
+        case TokenLogin:
+            break;
+        case TokenWatch:
+            return config->Token_Watch;
+        case TokenCsrf:
+            return config->Token_Csrf;
+        case TokenPatrol:
+            return config->Token_Patrol;
+        case TokenRollback:
+            return config->Token_Rollback;
     }
-    if (Rollback_Failed)
-    {
-        this->Result->SetError();
-        this->processFailure();
-    }
+    throw new Exception(_l("query-login-undefined"), BOOST_CURRENT_FUNCTION);
 }
 
 ApiQueryResult *ApiQuery::GetApiQueryResult()
@@ -146,26 +162,8 @@ void ApiQuery::SetCustomActionPart(const QString &action, bool editing, bool enf
 
 void ApiQuery::SetToken(Token token, QString name, QString value)
 {
-    if (value.isEmpty())
-    {
-        switch (token)
-        {
-            case TokenLogin:
-                throw new Exception(_l("query-login-undefined"), BOOST_CURRENT_FUNCTION);
-            case TokenWatch:
-                value = this->GetSite()->GetProjectConfig()->Token_Watch;
-                break;
-            case TokenCsrf:
-                value = this->GetSite()->GetProjectConfig()->Token_Csrf;
-                break;
-            case TokenPatrol:
-                value = this->GetSite()->GetProjectConfig()->Token_Patrol;
-                break;
-            case TokenRollback:
-                value = this->GetSite()->GetProjectConfig()->Token_Rollback;
-                break;
-        }
-    }
+    if (value.isEmpty() && token == TokenLogin)
+        throw new Exception(_l("query-login-undefined"), BOOST_CURRENT_FUNCTION);
 
     if (name.isEmpty())
     {
@@ -187,7 +185,10 @@ void ApiQuery::SetToken(Token token, QString name, QString value)
         }
     }
 
-    this->SetParam(name, value);
+    if (value.isEmpty())
+        this->tokens.insert(name, token);
+    else
+        this->SetParam(name, value);
 }
 
 void ApiQuery::SetParam(const QString& name, const QString& value)
@@ -222,7 +223,7 @@ static void WriteIn(ApiQuery *q, QNetworkReply *reply)
     }
 }
 
-static void WriteOut(ApiQuery *q, QNetworkRequest *request)
+static void WriteOut(ApiQuery *q, QNetworkRequest *request, const QString &parameters)
 {
     if (!hcfg->QueryDebugging)
         return;
@@ -234,7 +235,7 @@ static void WriteOut(ApiQuery *q, QNetworkRequest *request)
     if (q->HiddenQuery)
         WriteFile(id + "(secret url) HEADERS:\n" + header_list + "\n\nDATA: (secret data)");
     else if (q->UsingPOST)
-        WriteFile(id + q->URL + " POST/PARAMETERS: " + q->Parameters + "\nHEADERS:\n" + header_list);
+        WriteFile(id + q->URL + " POST/PARAMETERS: " + parameters + "\nHEADERS:\n" + header_list);
     else
         WriteFile(id + q->URL + "\nHEADERS:\n" + header_list);
 }
@@ -264,13 +265,6 @@ void ApiQuery::finished()
         this->processFailure();
         return;
     }
-    //! \todo This bellow needs to be fixed, rollback handling doesn't belong here
-    // BEGINING OF SHIT
-    if (this->actionPart == "rollback")
-        finishRollback();
-    if (this->status == StatusIsSuspended)
-        return;
-    // END OF SHIT
     if (!this->HiddenQuery)
         HUGGLE_DEBUG("Finished request " + this->URL, 6);
     WriteIn(this, this->reply);
@@ -310,13 +304,8 @@ void ApiQuery::Process()
     }
 
     this->temp.clear();
-    foreach(QString value, this->params.values())
-        this->Parameters += "&" + value + "=" + QUrl::toPercentEncoding(this->params[value]);
-    if (this->Parameters.startsWith("&"))
-    {
-        // remove the trailing symbol
-        this->Parameters = this->Parameters.mid(1);
-    }
+    // This query can be restarted later, so its own parameters must not be changed
+    QString parameters = this->getRequestParameters();
     if (!this->URL.size() && !this->UsingPOST)
         this->constructUrl();
     this->status = StatusProcessing;
@@ -339,7 +328,7 @@ void ApiQuery::Process()
         this->status = StatusDone;
         this->processCallback();
         Syslog::HuggleLogs->Log("If I wasn't in dry mode I would execute this query (post=" + Generic::Bool2String(this->UsingPOST) +
-                                ") " + this->URL + "\ndata: " + QUrl::fromPercentEncoding(this->Parameters.toUtf8()));
+                                ") " + this->URL + "\ndata: " + QUrl::fromPercentEncoding(parameters.toUtf8()));
         return;
     }
     // Calculate size of outgoing request
@@ -348,14 +337,14 @@ void ApiQuery::Process()
     for (const QByteArray& header : headerList)
         request_size += header.size();
     if (this->UsingPOST)
-        request_size += this->Parameters.size() + this->URL.size();
+        request_size += parameters.size() + this->URL.size();
     else
         request_size += this->URL.size();
     Query::bytesSent += static_cast<unsigned long>(request_size);
-    WriteOut(this, &request);
+    WriteOut(this, &request, parameters);
     if (this->UsingPOST)
     {
-        this->reply = Query::NetworkManager->post(request, this->Parameters.toUtf8());
+        this->reply = Query::NetworkManager->post(request, parameters.toUtf8());
     } else
     {
         this->reply = Query::NetworkManager->get(request);

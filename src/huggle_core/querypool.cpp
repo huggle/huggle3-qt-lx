@@ -138,18 +138,12 @@ void QueryPool::CheckQueries()
             continue;
         if (query->IsFailed())
         {
-            // Get the error code and check what the reason for this error was
-            ApiQueryResultNode *error = query->GetApiQueryResult()->GetNode("error");
-            if (error != nullptr)
+            if (query->GetApiQueryResult()->IsSessionExpired())
             {
-                QString code = error->GetAttribute("code");
-                if (code == "badtoken")
-                {
-                    // We got logged out of mediawiki
-                    hcfg->Logout(query->GetSite());
-                    query->Suspend();
-                    continue;
-                }
+                // We got logged out of mediawiki
+                Configuration::Logout(query->GetSite());
+                query->Suspend();
+                continue;
             }
             Syslog::HuggleLogs->ErrorLog("Unable to (un)watchlist " + query->Target + " on " + query->GetSite()->Name + " because of: " + query->GetFailureReason());
         } else

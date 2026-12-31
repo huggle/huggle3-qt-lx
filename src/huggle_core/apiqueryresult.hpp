@@ -77,6 +77,11 @@ namespace Huggle
             * \return True if there are warnings, false otherwise
             */
             bool HasWarnings();
+            /*!
+            * \brief IsSessionExpired Return true if the request was refused because user is not logged in anymore, or because the token is not valid
+            * Nothing was changed on the wiki in such case, the same request can be sent again with new token when the user logs in
+            */
+            bool IsSessionExpired();
             //! List of result nodes unsorted with no hierarchy
             QList<ApiQueryResultNode*> Nodes;
             ApiQueryResultNode *Root;

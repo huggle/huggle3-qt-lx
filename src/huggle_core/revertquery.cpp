@@ -63,6 +63,15 @@ void RevertQuery::displayError(QString error, QString reason)
 
 QString RevertQuery::getCustomRevertStatus(bool *failed)
 {
+    if (this->qRevert->GetApiQueryResult()->IsSessionExpired())
+    {
+        // This query is going to be restarted once user is logged in again
+        HUGGLE_DEBUG1("Session expired while reverting " + this->qRevert->Target + ", requesting a new login");
+        *failed = true;
+        this->Suspend();
+        Configuration::Logout(this->GetSite());
+        return _l("revert-waiting-login");
+    }
     ApiQueryResultNode *ms = this->qRevert->GetApiQueryResult()->GetNode("error");
     if (ms != nullptr)
     {
@@ -74,13 +83,6 @@ QString RevertQuery::getCustomRevertStatus(bool *failed)
                 return "Edit was reverted by someone else - skipping";
             if (Error == "onlyauthor")
                 return "ERROR: Cannot rollback - page only has one author";
-            if (Error == "badtoken")
-            {
-                QString msg = "ERROR: Cannot rollback, token " + this->GetSite()->GetProjectConfig()->Token_Rollback + " is not valid for some reason (mediawiki bug), trying once more";
-                this->Suspend();
-                Configuration::Logout(this->GetSite());
-                return msg;
-            }
             return "In error (" + Error +")";
         }
     }
@@ -88,14 +90,20 @@ QString RevertQuery::getCustomRevertStatus(bool *failed)
     return "Reverted";
 }
 
+bool RevertQuery::suspendIfLoggedOut()
+{
+    if (this->GetSite()->GetProjectConfig()->IsLoggedIn)
+        return false;
+    HUGGLE_DEBUG1("Postponing query " + QString::number(this->QueryID()) + " because the session is not valid");
+    this->CustomStatus = _l("revert-waiting-login");
+    this->Suspend();
+    return true;
+}
+
 void RevertQuery::Process()
 {
-    if (!this->GetSite()->GetProjectConfig()->IsLoggedIn)
-    {
-        HUGGLE_DEBUG1("Postponing query " + QString::number(this->QueryID()) + " because the session is not valid");
-        this->Suspend();
+    if (this->suspendIfLoggedOut())
         return;
-    }
     if (this->status == StatusProcessing)
     {
         Huggle::Syslog::HuggleLogs->DebugLog("Cowardly refusing to double process the query");
@@ -215,34 +223,6 @@ void RevertQuery::OnTick()
         }
         this->UnregisterConsumer(HUGGLECONSUMER_REVERTQUERYTMR);
     }
-}
-
-QString RevertQuery::GetCustomRevertStatus(QueryResult *result_data, WikiSite *site, bool *failed, bool *suspend)
-{
-    ApiQueryResultNode *ms = (reinterpret_cast<ApiQueryResult*>(result_data)->GetNode("error"));
-    *suspend = false;
-    if (ms != nullptr)
-    {
-        if (ms->Attributes.contains("code"))
-        {
-            *failed = true;
-            QString Error = ms->GetAttribute("code");
-            if (Error == "alreadyrolled")
-                return "Edit was reverted by someone else - skipping";
-            if (Error == "onlyauthor")
-                return "ERROR: Cannot rollback - page only has one author";
-            if (Error == "badtoken")
-            {
-                QString msg = "ERROR: Cannot rollback, token " + site->GetProjectConfig()->Token_Rollback + " is not valid for some reason (mediawiki bug), please try it once more";
-                *suspend = true;
-                Configuration::Logout(site);
-                return msg;
-            }
-            return "In error (" + Error +")";
-        }
-    }
-    *failed = false;
-    return "Reverted";
 }
 
 void RevertQuery::preflightCheck()
@@ -563,6 +543,9 @@ bool RevertQuery::evaluateRevert()
                                "content was resolved to blank edit");
             return true;
         }
+        // Session could expire while we were retrieving the content, there is no token now
+        if (this->suspendIfLoggedOut())
+            return false;
         this->eqSoftwareRollback = WikiUtil::EditPage(this->editToBeReverted->Page, content, summary, this->MinorEdit, this->SR_BaseTimestamp, 0,
                                                       this->SR_BaseRevID, true);
         this->CustomStatus = _l("editing-page");
@@ -701,6 +684,9 @@ void RevertQuery::executeRollback()
         Huggle::Exception::ThrowSoftException("Multiple request to rollback same query", BOOST_CURRENT_FUNCTION);
         return;
     }
+    // Something else could find out that the session has expired since this query was started
+    if (this->suspendIfLoggedOut())
+        return;
     this->rollingBack = true;
     if (this->Summary.isEmpty())
         this->Summary = this->GetSite()->GetUserConfig()->RollbackSummaryUnknownTarget;

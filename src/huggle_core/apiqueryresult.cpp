@@ -129,6 +129,16 @@ bool ApiQueryResult::HasWarnings()
     return !this->Warning.isEmpty();
 }
 
+bool ApiQueryResult::IsSessionExpired()
+{
+    ApiQueryResultNode *error = this->GetNode("error");
+    if (error == nullptr)
+        return false;
+    // MediaWiki checks if user is logged in before it checks the token
+    QString code = error->GetAttribute("code");
+    return code == "assertuserfailed" || code == "assertnameduserfailed" || code == "badtoken";
+}
+
 ApiQueryResultNode::ApiQueryResultNode()
 {
     this->Name = "Huggle_None";
