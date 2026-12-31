@@ -196,6 +196,12 @@ void HuggleFeedProviderWiki::processData(const QString& data)
 
 void HuggleFeedProviderWiki::processEdit(const QDomElement& item)
 {
+    // Name of the user can be hidden, there is nothing we could do with such an edit. Other providers ignore them as well.
+    if (item.attribute("user").isEmpty())
+    {
+        HUGGLE_DEBUG("RC Feed: ignoring edit to " + item.attribute("title") + " because the name of user is hidden", 1);
+        return;
+    }
     WikiEdit *edit = new WikiEdit();
     edit->Page = new WikiPage(item.attribute("title"), this->GetSite());
     QString type = item.attribute("type");
@@ -203,12 +209,9 @@ void HuggleFeedProviderWiki::processEdit(const QDomElement& item)
         edit->NewPage = true;
     if (item.attributes().contains("newlen") && item.attributes().contains("oldlen"))
         edit->SetSize(item.attribute("newlen").toLong() - item.attribute("oldlen").toLong());
-    if (item.attributes().contains("user"))
-    {
-        edit->User = new WikiUser(item.attribute("user"), this->GetSite());
-        if (item.attributes().contains("anon"))
-            edit->User->ForceIP();
-    }
+    edit->User = new WikiUser(item.attribute("user"), this->GetSite());
+    if (item.attributes().contains("anon"))
+        edit->User->ForceIP();
     if (item.attributes().contains("comment"))
         edit->Summary = item.attribute("comment");
     if (item.attributes().contains("bot"))

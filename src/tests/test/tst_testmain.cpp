@@ -21,6 +21,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <huggle_core/core.hpp>
+#include <huggle_core/hugglefeedproviderwiki.hpp>
 #include <huggle_core/hugglefeedproviderxml.hpp>
 #include <huggle_core/huggleparser.hpp>
 #include <huggle_core/localization.hpp>
@@ -151,6 +152,7 @@ class HuggleTest : public QObject
         void testCaseRetrieveEditByRevid();
         void testCaseRetrieveIncompleteEditByRevid_data();
         void testCaseRetrieveIncompleteEditByRevid();
+        void testCaseWikiFeedHiddenUser();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -989,6 +991,8 @@ class TestWiki
         QString SessionError;
         //! The only valid token
         QString Token = "token";
+        //! Response to request for recent changes
+        QByteArray RecentChanges;
         //! Response to request for tokens, if it's not empty
         QByteArray TokensResponse;
         //! All requests fail with HTTP error
@@ -1052,6 +1056,8 @@ class TestWiki
                 QString error = this->getSessionError(parameters);
                 return error.isEmpty() ? "<api><watch title=\"Test\" watched=\"\"/></api>" : getError(error);
             }
+            if (parameters["list"] == "recentchanges")
+                return this->RecentChanges;
             if (parameters["meta"] == "tokens")
             {
                 if (!this->TokensResponse.isEmpty())
@@ -1740,6 +1746,26 @@ void HuggleTest::testCaseRetrieveIncompleteEditByRevid()
     QCOMPARE(result.Edits.count(), error.isEmpty() ? 1 : 0);
     if (!result.Edits.isEmpty())
         QVERIFY(result.Edits[0]->DiffText.isEmpty());
+}
+
+void HuggleTest::testCaseWikiFeedHiddenUser()
+{
+    TestWiki wiki;
+    QString change = "<rc type=\"edit\" title=\"Page %1\" revid=\"%1\" oldlen=\"1\" newlen=\"2\" timestamp=\"" + TestWiki::getTimestamp(0) + "\" %2/>";
+    // The newest one is first
+    wiki.RecentChanges = ("<api><query><recentchanges>" + change.arg("4", "user=\"Second\"") + change.arg("3", "user=\"\"") +
+                          change.arg("2", "userhidden=\"\"") + change.arg("1", "user=\"First\"") + "</recentchanges></query></api>").toUtf8();
+    Huggle::HuggleFeedProviderWiki feed(wiki.Site);
+    feed.Refresh();
+    QTRY_VERIFY((feed.Refresh(), feed.ContainsEdit()));
+    QStringList users;
+    while (feed.ContainsEdit())
+    {
+        Huggle::WikiEdit *edit = feed.RetrieveEdit();
+        users << edit->User->Username + " " + QString::number(edit->RevID);
+        edit->DecRef();
+    }
+    QCOMPARE(users, QStringList() << "First 1" << "Second 4");
 }
 
 void HuggleTest::testCaseForceWarn_data()
