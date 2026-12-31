@@ -446,6 +446,11 @@ void MainWindow::EnableEditing(bool enabled)
     this->ui->actionRevert_only_this_revision_assuming_good_faith->setEnabled(enabled);
     this->ui->actionTag_2->setEnabled(enabled);
     this->ui->actionWarn_the_user->setEnabled(enabled);
+    this->ui->actionWarning_1->setEnabled(enabled);
+    this->ui->actionWarning_2->setEnabled(enabled);
+    this->ui->actionWarning_3->setEnabled(enabled);
+    this->ui->actionWarning_4->setEnabled(enabled);
+    this->ui->actionFinal->setEnabled(enabled);
     this->ui->actionPatrol->setEnabled(enabled);
     this->ui->actionDelete_page->setEnabled(enabled);
     this->ui->actionRevert_edit_using_custom_reason->setEnabled(enabled);
@@ -2069,7 +2074,7 @@ void MainWindow::EnableDev()
 
 void MainWindow::ForceWarn(int level)
 {
-    if (!this->CheckExit())
+    if (!this->EditingChecks())
         return;
     Warnings::ForceWarn(level, this->CurrentEdit);
 }

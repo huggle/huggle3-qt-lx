@@ -382,6 +382,9 @@ void Warnings::ForceWarn(int level, WikiEdit *edit)
         return;
     }
 
+    if (edit == nullptr)
+        return;
+
     bool instant = false;
 
     if (level == 0)
@@ -395,9 +398,6 @@ void Warnings::ForceWarn(int level, WikiEdit *edit)
         Syslog::HuggleLogs->ErrorLog(_l("no-instant", edit->GetSite()->Name, edit->User->UnderscorelessUsername()));
         return;
     }
-
-    if (edit == nullptr)
-        return;
 
     QString warning_template = edit->GetSite()->GetProjectConfig()->DefaultTemplate + QString::number(level);
     // Instant warnings have their own template with a different text

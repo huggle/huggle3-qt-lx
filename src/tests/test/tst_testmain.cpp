@@ -1875,6 +1875,9 @@ void HuggleTest::testCaseForceWarn()
     edit->Page = new Huggle::WikiPage("Test", wiki.Site);
     edit->User = new Huggle::WikiUser("Vandal", wiki.Site);
     edit->RevID = 2;
+    // Nothing is displayed
+    Huggle::Warnings::ForceWarn(level, nullptr);
+    QVERIFY(Huggle::QueryPool::HugglePool->Messages.isEmpty());
     Huggle::Warnings::ForceWarn(level, edit);
     if (text.isEmpty())
     {
