@@ -36,7 +36,7 @@ HuggleUnsafeJS::HuggleUnsafeJS(Script *s) : GenericJSClass(s)
 bool HuggleUnsafeJS::append_string_to_file(const QString& text, const QString& file_path)
 {
     QFile file(file_path);
-    if (!file.open(QIODevice::WriteOnly))
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Append))
     {
         HUGGLE_ERROR(this->script->GetName() + ": append_string_to_file(text, file_path): unable to write to file: " + file_path);
         return false;

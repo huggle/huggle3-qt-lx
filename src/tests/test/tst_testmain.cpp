@@ -26,6 +26,7 @@
 #include <huggle_core/huggleparser.hpp>
 #include <huggle_core/localization.hpp>
 #include <huggle_core/message.hpp>
+#include <huggle_core/scripting/script.hpp>
 #include <huggle_core/hugglequeuefilter.hpp>
 #include <huggle_core/userconfiguration.hpp>
 #include <huggle_core/configuration.hpp>
@@ -156,6 +157,7 @@ class HuggleTest : public QObject
         void testCaseFilterOwnEdits();
         void testCaseTemplates_data();
         void testCaseTemplates();
+        void testCaseScriptFiles();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -1810,6 +1812,35 @@ void HuggleTest::testCaseTemplates()
 
     QCOMPARE(Huggle::WikiUtil::ContainsTemplate(text, name), found);
     QCOMPARE(Huggle::WikiUtil::RemoveTemplate(text, name), removed);
+}
+
+void HuggleTest::testCaseScriptFiles()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QString path = directory.path() + "/data.txt";
+    bool unsafe = hcfg->SystemConfig_UnsafeExts;
+    hcfg->SystemConfig_UnsafeExts = true;
+    Huggle::Script script;
+    hcfg->SystemConfig_UnsafeExts = unsafe;
+    QString error;
+    bool loaded = script.LoadSrc("test", "function ext_is_working() { return true; }\n"
+                                         "function ext_init() { return true; }\n"
+                                         "function ext_get_info() { return { name: 'test', author: 'test', description: 'test', version: '1.0' }; }\n"
+                                         "function append(text, path) { return huggle_unsafe.append_string_to_file(text, path); }\n"
+                                         "function write(text, path) { return huggle_unsafe.write_string_to_file(text, path); }\n"
+                                         "function read(path) { return huggle_unsafe.read_file_to_string(path); }", &error);
+    QVERIFY2(loaded, error.toUtf8().data());
+
+    // File is created if it doesn't exist
+    QVERIFY(script.ExecuteFunction("append", QJSValueList() << "one\n" << path).toBool());
+    QCOMPARE(script.ExecuteFunction("read", QJSValueList() << path).toString(), QString("one\n"));
+    QVERIFY(script.ExecuteFunction("append", QJSValueList() << "two\n" << path).toBool());
+    QCOMPARE(script.ExecuteFunction("read", QJSValueList() << path).toString(), QString("one\ntwo\n"));
+    // This one replaces the content
+    QVERIFY(script.ExecuteFunction("write", QJSValueList() << "new\n" << path).toBool());
+    QCOMPARE(script.ExecuteFunction("read", QJSValueList() << path).toString(), QString("new\n"));
+    QVERIFY(!script.ExecuteFunction("append", QJSValueList() << "text" << QString(directory.path() + "/missing/data.txt")).toBool());
 }
 
 void HuggleTest::testCaseFilterOwnEdits()
