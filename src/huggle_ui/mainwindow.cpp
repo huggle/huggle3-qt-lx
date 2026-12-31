@@ -77,6 +77,7 @@
 #include <huggle_core/wikiuser.hpp>
 #include <huggle_core/wikisite.hpp>
 #include <huggle_core/warnings.hpp>
+#include <QGuiApplication>
 #include <QMessageBox>
 #include <QDesktopServices>
 #include <QClipboard>
@@ -663,15 +664,17 @@ void MainWindow::RevertAgf(bool only)
         Generic::DeveloperError();
         return;
     }
+    // Different edit may be displayed by the time user closes the dialog, so remember which one they are asked about
+    Collectable_SmartPtr<WikiEdit> edit = this->CurrentEdit;
     bool ok;
     QString reason = QInputDialog::getText(this, _l("reason"), _l("main-revert-custom-reson"), QLineEdit::Normal,
                                            _l("main-revert-custom-reason-text"), &ok);
     if (!ok)
         return;
-    QString summary = this->GetCurrentWikiSite()->GetProjectConfig()->AgfRevert;
-    summary.replace("$2", this->CurrentEdit->User->Username);
+    QString summary = edit->GetSite()->GetProjectConfig()->AgfRevert;
+    summary.replace("$2", edit->User->Username);
     summary.replace("$1", reason);
-    this->Revert(summary, true, only);
+    this->Revert(summary, true, only, edit);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
@@ -1231,15 +1234,18 @@ void MainWindow::ProcessReverts()
     }
 }
 
-void MainWindow::insertRelatedEditsToQueue()
+void MainWindow::insertRelatedEditsToQueue(WikiEdit *edit)
 {
+    // User info always belongs to the edit that is displayed
+    if (this->CurrentEdit != edit)
+        return;
     QList<revid_ht> revs = this->wUserInfo->GetTopRevisions();
     foreach (revid_ht r, revs)
     {
-        if (r == this->CurrentEdit->RevID)
+        if (r == edit->RevID)
             continue;
         HUGGLE_DEBUG("Inserting top revision of reverted user to Queue: " + QString::number(r), 2);
-        this->Queue1->AddUnprocessedEditFromRevID(r, this->GetCurrentWikiSite());
+        this->Queue1->AddUnprocessedEditFromRevID(r, edit->GetSite());
     }
 }
 
@@ -1254,23 +1260,27 @@ QString MainWindow::WikiScriptURL()
     }
 }
 
-Collectable_SmartPtr<RevertQuery> MainWindow::Revert(const QString& summary, bool next, bool single_rv)
+Collectable_SmartPtr<RevertQuery> MainWindow::Revert(const QString& summary, bool next, bool single_rv, WikiEdit *edit)
 {
     bool rollback = true;
     Collectable_SmartPtr<RevertQuery> revert_query;
-    if (this->CurrentEdit == nullptr)
+    // Keep using the same edit even if a different one gets displayed while user is answering the questions below
+    Collectable_SmartPtr<WikiEdit> reverted_edit = this->CurrentEdit;
+    if (edit != nullptr)
+        reverted_edit = edit;
+    if (reverted_edit == nullptr)
     {
         Syslog::HuggleLogs->ErrorLog(_l("main-revert-null"));
         return revert_query;
     }
     if (!this->CheckRevertable())
         return revert_query;
-    if (this->CurrentEdit->NewPage)
+    if (reverted_edit->NewPage)
     {
         UiGeneric::pMessageBox(this, _l("main-revert-newpage-title"), _l("main-revert-newpage"), MessageBoxStyleNormal, true);
         return revert_query;
     }
-    if (!this->CurrentEdit->IsProcessed())
+    if (!reverted_edit->IsProcessed())
     {
         // This shouldn't ever happen, however there is still a rare bug, when you get error messaages like
         // WARNING: unable to retrieve diff for edit [edit name] fallback to web rendering
@@ -1280,19 +1290,19 @@ Collectable_SmartPtr<RevertQuery> MainWindow::Revert(const QString& summary, boo
         Syslog::HuggleLogs->ErrorLog("This edit is still being processed, please wait");
         return revert_query;
     }
-    if (this->CurrentEdit->GetSite()->GetProjectConfig()->Token_Rollback.isEmpty())
+    if (reverted_edit->GetSite()->GetProjectConfig()->Token_Rollback.isEmpty())
     {
-        Syslog::HuggleLogs->WarningLog(_l("main-revert-manual", this->CurrentEdit->Page->PageName));
+        Syslog::HuggleLogs->WarningLog(_l("main-revert-manual", reverted_edit->Page->PageName));
         rollback = false;
     }
-    if (this->preflightCheck(this->CurrentEdit))
+    if (this->preflightCheck(reverted_edit))
     {
-        this->CurrentEdit->User->Resync();
-        this->CurrentEdit->User->SetBadnessScore(this->CurrentEdit->User->GetBadnessScore(false) - 10);
-        Hooks::OnRevert(this->CurrentEdit);
+        reverted_edit->User->Resync();
+        reverted_edit->User->SetBadnessScore(reverted_edit->User->GetBadnessScore(false) - 10);
+        Hooks::OnRevert(reverted_edit);
         if (hcfg->UserConfig->InsertEditsOfRolledUserToQueue)
-            this->insertRelatedEditsToQueue();
-        revert_query = WikiUtil::RevertEdit(this->CurrentEdit, summary, false, rollback);
+            this->insertRelatedEditsToQueue(reverted_edit);
+        revert_query = WikiUtil::RevertEdit(reverted_edit, summary, false, rollback);
         if (single_rv) { revert_query->SetLast(); }
         if (Configuration::HuggleConfiguration->SystemConfig_InstantReverts)
         {
@@ -1672,13 +1682,23 @@ void MainWindow::OnMainTimerTick()
         }
     }
     this->Queries->RemoveExpired();
-    if (this->OnNext_EvPage != nullptr && this->qNext != nullptr && this->qNext->IsProcessed())
+    if (QGuiApplication::modalWindow() == nullptr)
     {
-        this->tb->SetPage(this->OnNext_EvPage);
-        this->tb->DownloadEdit();
-        delete this->OnNext_EvPage;
-        this->OnNext_EvPage = nullptr;
-        this->qNext = nullptr;
+        // These change the edit that is displayed, so they need to wait until user closes the dialog
+        if (this->OnNext_EvPage != nullptr && this->qNext != nullptr && this->qNext->IsProcessed())
+        {
+            this->tb->SetPage(this->OnNext_EvPage);
+            this->tb->DownloadEdit();
+            delete this->OnNext_EvPage;
+            this->OnNext_EvPage = nullptr;
+            this->qNext = nullptr;
+        }
+        if (this->delayedRefreshEdit != nullptr)
+        {
+            Collectable_SmartPtr<WikiEdit> edit = this->delayedRefreshEdit;
+            this->delayedRefreshEdit.Delete();
+            this->OnFinishPreProcess(edit);
+        }
     }
     this->finishRestore();
     this->TruncateReverts();
@@ -2509,16 +2529,18 @@ void MainWindow::welcomeCurrentUser(QString message)
 {
     if (!this->EditingChecks())
         return;
-    ProjectConfiguration *conf = this->GetCurrentWikiSite()->GetProjectConfig();
-    this->CurrentEdit->User->Resync();
+    // Different edit may be displayed by the time user closes the dialog, so remember which one they are asked about
+    Collectable_SmartPtr<WikiEdit> edit = this->CurrentEdit;
+    ProjectConfiguration *conf = edit->GetSite()->GetProjectConfig();
+    edit->User->Resync();
     bool create_only = true;
-    if (!this->CurrentEdit->User->TalkPage_GetContents().isEmpty())
+    if (!edit->User->TalkPage_GetContents().isEmpty())
     {
         if (UiGeneric::pMessageBox(this, "Welcome :o", _l("welcome-tp-empty-fail"), MessageBoxStyleQuestion) == QMessageBox::No)
             return;
         else
             create_only = false;
-    } else if (!this->CurrentEdit->User->TalkPage_WasRetrieved())
+    } else if (!edit->User->TalkPage_WasRetrieved())
     {
         if (UiGeneric::pMessageBox(this, "Welcome :o", _l("welcome-page-miss-fail"), MessageBoxStyleQuestion) == QMessageBox::No)
             return;
@@ -2529,10 +2551,10 @@ void MainWindow::welcomeCurrentUser(QString message)
         Syslog::HuggleLogs->ErrorLog("Invalid welcome template, ignored message");
         return;
     }
-    message.replace("$1", this->CurrentEdit->User->Username);
-    message.replace("$page", this->CurrentEdit->Page->PageName);
-    WikiUtil::MessageUser(this->CurrentEdit->User, message, conf->WelcomeTitle, conf->WelcomeSummary, false, nullptr,
-                          false, false, true, this->CurrentEdit->TPRevBaseTime, create_only);
+    message.replace("$1", edit->User->Username);
+    message.replace("$page", edit->Page->PageName);
+    WikiUtil::MessageUser(edit->User, message, conf->WelcomeTitle, conf->WelcomeSummary, false, nullptr,
+                          false, false, true, edit->TPRevBaseTime, create_only);
 }
 
 void MainWindow::ChangeProvider(WikiSite *site, int id)
@@ -3131,19 +3153,21 @@ void MainWindow::on_actionRestore_this_revision_triggered()
         Huggle::Syslog::HuggleLogs->Log(_l("main-restoring-slap"));
         return;
     }
+    // Different edit may be displayed by the time user closes the dialog, so remember which one they are asked about
+    Collectable_SmartPtr<WikiEdit> edit = this->CurrentEdit;
     bool ok;
     QString reason = QInputDialog::getText(this, _l("reason"), _l("main-revert-custom-reson"), QLineEdit::Normal,
                                                  _l("main-no-reason"), &ok);
     if (!ok)
         return;
-    this->RestoreQuery = new ApiQuery(ActionQuery, this->GetCurrentWikiSite());
+    this->RestoreQuery = new ApiQuery(ActionQuery, edit->GetSite());
     this->RestoreQuery->Parameters = "prop=revisions&revids=" +
-            QString::number(this->CurrentEdit->RevID) + "&rvprop=" +
+            QString::number(edit->RevID) + "&rvprop=" +
             QUrl::toPercentEncoding("ids|content");
     this->RestoreQuery->Process();
-    this->RestoreEdit = this->CurrentEdit;
+    this->RestoreEdit = edit;
     this->RestoreEdit_RevertReason = reason;
-    Syslog::HuggleLogs->Log(_l("main-log1", this->CurrentEdit->Page->PageName));
+    Syslog::HuggleLogs->Log(_l("main-log1", edit->Page->PageName));
 }
 
 void MainWindow::on_actionClear_triggered()
@@ -3717,9 +3741,11 @@ void MainWindow::on_actionRevert_edit_using_custom_reason_triggered()
 {
     if (!this->EditingChecks())
         return;
+    // Different edit may be displayed by the time user closes the dialog, so remember which one they are asked about
+    Collectable_SmartPtr<WikiEdit> edit = this->CurrentEdit;
     bool ok;
     QString reason = QInputDialog::getText(this, _l("main-custom-reason-title"), _l("main-custom-reason-text"), QLineEdit::Normal,
-                                           this->GetCurrentWikiSite()->GetProjectConfig()->DefaultSummary, &ok);
+                                           edit->GetSite()->GetProjectConfig()->DefaultSummary, &ok);
     if (!ok)
         return;
     if (reason.isEmpty())
@@ -3727,7 +3753,7 @@ void MainWindow::on_actionRevert_edit_using_custom_reason_triggered()
         Syslog::HuggleLogs->ErrorLog(_l("main-custom-reason-fail"));
         return;
     }
-    this->Revert(reason);
+    this->Revert(reason, true, false, edit);
 }
 
 void MainWindow::on_actionRefresh_triggered()
@@ -3852,7 +3878,15 @@ void MainWindow::OnFinishPreProcess(WikiEdit *ed)
 {
     // In case we are currently looking at this page in main window, let's refresh
     if (hcfg->UserConfig->AutomaticRefresh && this->CurrentEdit != nullptr && ed->Page->SanitizedName() == this->CurrentEdit->Page->SanitizedName())
+    {
+        if (QGuiApplication::modalWindow() != nullptr)
+        {
+            // User may be just answering a question about the edit that is displayed, don't replace it until they are done
+            this->delayedRefreshEdit = ed;
+            return;
+        }
         this->RefreshPage();
+    }
 }
 
 void MainWindow::on_actionFind_triggered()

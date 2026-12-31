@@ -140,9 +140,10 @@ namespace Huggle
              * \param summary Summary that you want to use for this revert
              * \param next
              * \param single_rv If you want to revert only one revision
+             * \param edit Edit to revert, the one that is currently displayed is used if it's null
              * \return
              */
-            Collectable_SmartPtr<RevertQuery> Revert(const QString& summary = "", bool next = true, bool single_rv = false);
+            Collectable_SmartPtr<RevertQuery> Revert(const QString& summary = "", bool next = true, bool single_rv = false, WikiEdit *edit = nullptr);
             /*!
              * \brief Warn - send warning template to user because of related_edit, in case user is already max level, it will report them instead
              * \param warning_type - type of warning to send
@@ -435,7 +436,7 @@ namespace Huggle
             void ReloadSc();
             void ReloadShort(const QString& id);
             void ProcessReverts();
-            void insertRelatedEditsToQueue();
+            void insertRelatedEditsToQueue(WikiEdit *edit);
             QString WikiScriptURL();
             QString ProjectURL();
             bool keystrokeCheck(int id);
@@ -478,6 +479,8 @@ namespace Huggle
             QList<WikiEdit*> Historical;
             Collectable_SmartPtr<ApiQuery> RestoreQuery;
             Collectable_SmartPtr<WikiEdit> RestoreEdit;
+            //! New edit to the displayed page, that is going to be shown once user closes the dialog that is open
+            Collectable_SmartPtr<WikiEdit> delayedRefreshEdit;
             QList<RevertQuery*> RevertStack;
             //! This is a page that is going to be displayed if users request their latest action to be
             //! reviewed when it's done (for example when they rollback an edit and they want to
