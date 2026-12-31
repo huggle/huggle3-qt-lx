@@ -694,7 +694,9 @@ void LoginForm::finishLogin(WikiSite *site)
         return;
     }
 
-    QString actual_user_name = login_result->GetAttribute("lgusername");
+    // MediaWiki returns the name with spaces, but we use underscores everywhere (see WikiUser::Sanitize), without this our own edits
+    // wouldn't be recognized
+    QString actual_user_name = WikiUtil::SanitizeUser(login_result->GetAttribute("lgusername"));
     if (actual_user_name != hcfg->SystemConfig_UserName)
     {
         if (hcfg->SystemConfig_Multiple && hcfg->TemporaryConfig_UserNameWasChanged)
