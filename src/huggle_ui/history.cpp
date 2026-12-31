@@ -12,6 +12,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QTimer>
+#include <huggle_core/apiqueryresult.hpp>
 #include <huggle_core/configuration.hpp>
 #include <huggle_core/revertquery.hpp>
 #include <huggle_core/exception.hpp>
@@ -112,8 +113,11 @@ void History::Undo(HistoryItem *hist)
                 hist->ReferencedBy = nullptr;
             }
             this->RevertingItem = hist;
-            this->qEdit = WikiUtil::RetrieveWikiPageContents("User_talk:" + hist->Target, hist->GetSite());
-            this->qEdit->Site = hist->GetSite();
+            // Retrieve 2 revisions, so that we know if there is anything else than our message
+            this->qEdit = new ApiQuery(ActionQuery, hist->GetSite());
+            this->qEdit->Target = "Retrieving contents of User_talk:" + hist->Target;
+            this->qEdit->Parameters = "prop=revisions&rvlimit=2&rvprop=" + QUrl::toPercentEncoding("timestamp|user|comment|content") +
+                                      "&titles=" + QUrl::toPercentEncoding("User_talk:" + hist->Target);
             this->qEdit->Process();
             HUGGLE_QP_APPEND(this->qEdit);
             this->timerRetrievePageInformation->start(20);
@@ -208,9 +212,10 @@ void History::Tick()
     if (this->qEdit != nullptr && this->qEdit->IsProcessed())
     {
         bool failed = false;
-        QString user, title;
+        QString user, title, timestamp;
         long revid;
-        QString result = WikiUtil::EvaluateWikiPageContents(this->qEdit, &failed, nullptr, nullptr, &user, &revid, nullptr, &title);
+        QString result = WikiUtil::EvaluateWikiPageContents(this->qEdit, &failed, &timestamp, nullptr, &user, &revid, nullptr, &title);
+        int revisions = this->qEdit->GetApiQueryResult()->GetNodes("rev").count();
         WikiSite *site = this->qEdit->GetSite();
         this->qEdit.Delete();
         if (failed)
@@ -233,6 +238,13 @@ void History::Tick()
         edit->RevID = revid;
         if (this->RevertingItem->NewPage && this->RevertingItem->Type == HistoryMessage)
         {
+            if (revisions != 1 || !WikiUser::CompareUsernames(user, hcfg->SystemConfig_UserName))
+            {
+                // Somebody changed the page after we created it, replacing it would remove their text as well
+                this->Fail();
+                UiGeneric::MessageBox(_l("history-error-message-title"), _l("history-error"), MessageBoxStyleWarning, true);
+                return;
+            }
             int message = UiGeneric::MessageBox(_l("history-welcome-msg-title"), _l("history-welcome-msg"), MessageBoxStyleQuestion);
             if (message == QMessageBox::Yes)
             {
@@ -251,7 +263,8 @@ void History::Tick()
                     this->Fail();
                     return;
                 }
-                this->qTalk = WikiUtil::EditPage(edit->Page, message, edit->GetSite()->ProjectConfig->WelcomeSummary, true);
+                this->qTalk = WikiUtil::EditPage(edit->Page, message, edit->GetSite()->ProjectConfig->WelcomeSummary, true, timestamp, 0,
+                                                 WIKI_UNKNOWN_REVID, true);
                 return;
             } else
             {
