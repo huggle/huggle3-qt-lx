@@ -95,10 +95,10 @@ static QString ClearTag(QString tag, QString value)
             return value;
         }
         int end = value.indexOf("}}", start) + 2;
-        // if there is a newline we should remove it as well
-        if (value.size() > end && value.at(end + 1) == QChar('\n'))
+        // if the tag was alone on its line we should remove the newline as well
+        if ((start == 0 || value.at(start - 1) == QChar('\n')) && value.size() > end && value.at(end) == QChar('\n'))
             end++;
-        
+
         value.remove(start, end - start);
     }
     return value;
