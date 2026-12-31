@@ -49,7 +49,7 @@ namespace Huggle
             QString BaseTimestamp;
             //! ID of revision that was the latest one when the text was created, unlike timestamp this detects also conflicts with your
             //! own edits. Used instead of BaseTimestamp if the wiki supports it, set both so that it works everywhere
-            int BaseRevID = WIKI_UNKNOWN_REVID;
+            revid_ht BaseRevID = WIKI_UNKNOWN_REVID;
             //! Fail if the page doesn't exist, for example because it was deleted meanwhile
             bool NoCreate = false;
             unsigned int Section;

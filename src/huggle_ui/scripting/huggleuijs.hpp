@@ -37,7 +37,7 @@ namespace Huggle
             Q_INVOKABLE bool mainwindow_is_loaded();
             Q_INVOKABLE int message_box(QString title, QString text, int messagebox_type = 0, bool pause = false);
             Q_INVOKABLE bool show_tray_message(QString heading, QString message);
-            Q_INVOKABLE bool display_revid(int revid, QString wiki_name);
+            Q_INVOKABLE bool display_revid(double revid, QString wiki_name);
             Q_INVOKABLE bool show_overlay(QString text, int x = -1, int y = -1, int timeout = 10000, int width = -1, int height = -1, bool is_dismissable = true);
             Q_INVOKABLE bool set_overlay_text(int overlay_id, QString text);
             Q_INVOKABLE int show_persistent_overlay(QString text, int x = -1, int y = -1, int width = -1, int height = -1);
@@ -50,7 +50,7 @@ namespace Huggle
             Q_INVOKABLE QJSValue get_current_wiki_edit();
             Q_INVOKABLE bool is_current_edit_locked();
             Q_INVOKABLE bool editing_checks();
-            Q_INVOKABLE bool insert_edit_to_queue(QString site_name, int rev_id);
+            Q_INVOKABLE bool insert_edit_to_queue(QString site_name, double rev_id);
             Q_INVOKABLE bool highlight_text(QString text);
             Q_INVOKABLE QJSValue input_box(QString title, QString text, QString default_text);
             Q_INVOKABLE QJSValue filebox_open(QString title, QString mask = "All files (*)");

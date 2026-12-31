@@ -26,6 +26,7 @@
 #include <huggle_core/huggleparser.hpp>
 #include <huggle_core/localization.hpp>
 #include <huggle_core/message.hpp>
+#include <huggle_core/scripting/jsmarshallinghelper.hpp>
 #include <huggle_core/scripting/script.hpp>
 #include <huggle_core/hugglequeuefilter.hpp>
 #include <huggle_core/userconfiguration.hpp>
@@ -155,6 +156,8 @@ class HuggleTest : public QObject
         void testCaseRetrieveIncompleteEditByRevid_data();
         void testCaseRetrieveIncompleteEditByRevid();
         void testCaseWikiFeedHiddenUser();
+        void testCaseLargeRevisionIDs();
+        void testCaseXmlFeedLargeRevisionIDs();
         void testCaseFilterOwnEdits();
         void testCaseTemplates_data();
         void testCaseTemplates();
@@ -979,7 +982,7 @@ class TestWiki
             Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = new Huggle::WikiEdit();
             edit->Page = new Huggle::WikiPage("Test", site);
             edit->User = new Huggle::WikiUser(this->Revisions.last().User, site);
-            edit->RevID = this->Revisions.count();
+            edit->RevID = this->Offset + this->Revisions.count();
             site->ProjectConfig->Rights << "rollback";
             return new Huggle::RevertQuery(edit, site);
         }
@@ -991,8 +994,9 @@ class TestWiki
             return start.addSecs(id).toString("yyyy-MM-ddThh:mm:ssZ");
         }
 
-        //! ID of the first one is 1
+        //! ID of the first one is 1 + Offset
         QList<Revision> Revisions;
+        revid_ht Offset = 0;
         //! Parameters of all edits that were requested
         QList<QHash<QString, QString>> Edits;
         //! Parameters of all rollbacks that were requested
@@ -1084,11 +1088,11 @@ class TestWiki
             if (this->Revisions.isEmpty())
                 return "<api><query><pages><page missing=\"\"/></pages></query></api>";
             QString result;
-            int requested = parameters["revids"].toInt();
+            revid_ht requested = parameters["revids"].toLongLong();
             for (int id = this->Revisions.count(); id > 0; id--)
             {
-                if (!requested || requested == id)
-                    result += "<rev revid=\"" + QString::number(id) + "\" timestamp=\"" + getTimestamp(id) + "\"" +
+                if (!requested || requested == this->Offset + id)
+                    result += "<rev revid=\"" + QString::number(this->Offset + id) + "\" timestamp=\"" + getTimestamp(id) + "\"" +
                               (this->Revisions[id - 1].User.isEmpty() ? QString(" userhidden=\"\"") : " user=\"" + this->Revisions[id - 1].User + "\"") +
                               ">" + this->Revisions[id - 1].Text.toHtmlEscaped() + (parameters.contains("rvdiffto") && !this->HiddenDiff ? "<diff>changes</diff>" : "") + "</rev>";
             }
@@ -1132,7 +1136,7 @@ class TestWiki
             if (error.isEmpty() && latest && parameters.contains("createonly"))
                 error = "articleexists";
             // Real wiki would also try to merge them
-            if (error.isEmpty() && parameters.contains("baserevid") && parameters["baserevid"].toInt() != latest)
+            if (error.isEmpty() && parameters.contains("baserevid") && parameters["baserevid"].toLongLong() != this->Offset + latest)
                 error = "editconflict";
             if (error.isEmpty() && parameters.contains("basetimestamp") && parameters["basetimestamp"] != getTimestamp(latest))
                 error = "editconflict";
@@ -1778,6 +1782,66 @@ void HuggleTest::testCaseWikiFeedHiddenUser()
         edit->DecRef();
     }
     QCOMPARE(users, QStringList() << "First 1" << "Second 4");
+}
+
+void HuggleTest::testCaseLargeRevisionIDs()
+{
+    // Doesn't fit to 32 bits
+    const revid_ht offset = 5000000000;
+    const QString id = QString::number(offset + 2);
+    TestWiki wiki;
+    wiki.Offset = offset;
+    wiki.Revisions << TestWiki::Revision { "Good", "good text" } << TestWiki::Revision { "Vandal", "bad text" };
+
+    // Feeds
+    wiki.RecentChanges = ("<api><query><recentchanges><rc type=\"edit\" title=\"Test\" revid=\"" + id + "\" oldlen=\"1\" newlen=\"2\" timestamp=\"" +
+                          TestWiki::getTimestamp(0) + "\" user=\"Vandal\"/></recentchanges></query></api>").toUtf8();
+    Huggle::HuggleFeedProviderWiki feed(wiki.Site);
+    feed.Refresh();
+    QTRY_VERIFY((feed.Refresh(), feed.ContainsEdit()));
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = feed.RetrieveEdit();
+    edit->DecRef();
+    QCOMPARE(edit->RevID, offset + 2);
+
+    // Scripts
+    QJSEngine engine;
+    edit->Diff = offset + 2;
+    engine.globalObject().setProperty("edit", Huggle::JSMarshallingHelper::FromEdit(edit, &engine));
+    QCOMPARE(engine.evaluate("edit.RevID + ' ' + edit.Diff").toString(), id + " " + id);
+
+    // Content of a page
+    Huggle::Collectable_SmartPtr<Huggle::ApiQuery> content = Huggle::WikiUtil::RetrieveWikiPageContents(edit->Page);
+    content->Process();
+    QTRY_VERIFY(content->IsProcessed());
+    bool failed = true;
+    revid_ht latest = 0;
+    Huggle::WikiUtil::EvaluateWikiPageContents(content, &failed, nullptr, nullptr, nullptr, &latest);
+    QVERIFY(!failed);
+    QCOMPARE(latest, offset + 2);
+
+    // Software rollback
+    Huggle::Collectable_SmartPtr<Huggle::RevertQuery> query = wiki.Revert(wiki.Site);
+    query->SetUsingSR(true);
+    query->Process();
+    QTRY_VERIFY(query->IsProcessed());
+    QVERIFY2(!query->IsFailed(), query->GetFailureReason().toUtf8().data());
+    QCOMPARE(wiki.Edits.last()["baserevid"], id);
+    QCOMPARE(wiki.Revisions.last().Text, QString("good text"));
+}
+
+void HuggleTest::testCaseXmlFeedLargeRevisionIDs()
+{
+    TestXmlRcs rcs;
+    Huggle::HuggleFeedProviderXml feed(&rcs.site);
+    QVERIFY(feed.Start());
+    QTcpSocket *client = rcs.Accept();
+    QVERIFY(client != nullptr);
+    client->write(TestXmlRcs::GetEdit("Test", "User").replace("revid=\"2\" oldid=\"1\"", "revid=\"5000000002\" oldid=\"5000000001\""));
+    QTRY_VERIFY(feed.ContainsEdit());
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = feed.RetrieveEdit();
+    edit->DecRef();
+    QCOMPARE(edit->RevID, static_cast<revid_ht>(5000000002));
+    QCOMPARE(edit->OldID, static_cast<revid_ht>(5000000001));
 }
 
 void HuggleTest::testCaseTemplates_data()

@@ -517,7 +517,7 @@ void VandalNw::ProcessCommand(WikiSite *site, QString nick, QString ident, QStri
         }
         if (Command == "GOOD")
         {
-            int RevID = revid.toInt();
+            revid_ht RevID = revid.toLongLong();
             WikiEdit *edit = MainWindow::HuggleMain->Queue1->GetWikiEditByRevID(RevID, site);
             if (edit != nullptr)
             {
@@ -533,7 +533,7 @@ void VandalNw::ProcessCommand(WikiSite *site, QString nick, QString ident, QStri
         }
         if (Command == "ROLLBACK")
         {
-            int RevID = revid.toInt();
+            revid_ht RevID = revid.toLongLong();
             WikiEdit *edit = MainWindow::HuggleMain->Queue1->GetWikiEditByRevID(RevID, site);
             if (edit != nullptr)
             {
@@ -549,7 +549,7 @@ void VandalNw::ProcessCommand(WikiSite *site, QString nick, QString ident, QStri
         }
         if (Command == "SUSPICIOUS")
         {
-            int RevID = revid.toInt();
+            revid_ht RevID = revid.toLongLong();
             WikiEdit *edit = MainWindow::HuggleMain->Queue1->GetWikiEditByRevID(RevID, site);
             if (edit != nullptr)
             {

@@ -168,7 +168,7 @@ Collectable_SmartPtr<EditQuery> WikiUtil::EditPage(WikiSite *site, const QString
 }
 
 Collectable_SmartPtr<EditQuery> WikiUtil::EditPage(WikiPage *page, const QString &text, QString summary, bool minor, const QString &BaseTimestamp, unsigned int section,
-                                                    int BaseRevID, bool NoCreate)
+                                                    revid_ht BaseRevID, bool NoCreate)
 {
     if (page == nullptr)
     {
@@ -541,7 +541,7 @@ ApiQuery *WikiUtil::RetrieveWikiPageContents(WikiPage *page)
     return query;
 }
 
-QString WikiUtil::EvaluateWikiPageContents(ApiQuery *query, bool *failed, QString *ts, QString *comment, QString *user, long *revid, int *reason, QString *title)
+QString WikiUtil::EvaluateWikiPageContents(ApiQuery *query, bool *failed, QString *ts, QString *comment, QString *user, revid_ht *revid, int *reason, QString *title)
 {
     if (!failed)
     {
@@ -597,7 +597,7 @@ QString WikiUtil::EvaluateWikiPageContents(ApiQuery *query, bool *failed, QStrin
     if (revid)
     {
         if (rev->Attributes.contains("revid"))
-            *revid = rev->Attributes["revid"].toInt();
+            *revid = rev->Attributes["revid"].toLongLong();
         else
             *revid = WIKI_UNKNOWN_REVID;
     }

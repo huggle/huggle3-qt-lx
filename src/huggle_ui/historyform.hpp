@@ -60,8 +60,8 @@ namespace Huggle
         public:
             explicit HistoryForm(QWidget *parent = nullptr);
             ~HistoryForm();
-            void GetEdit(long revid, QString prev, int row, QString html, bool turtlemode = false);
-            void GetEdit(long revid, QString prev, QString user, QString html, bool turtlemode = false);
+            void GetEdit(revid_ht revid, QString prev, int row, QString html, bool turtlemode = false);
+            void GetEdit(revid_ht revid, QString prev, QString user, QString html, bool turtlemode = false);
             void Read();
             void Update(WikiEdit *edit);
             QList<WikiPageHistoryItem*> Items;

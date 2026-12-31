@@ -326,10 +326,10 @@ void RevertQuery::evaluatePreflightCheck()
     bool passed = true;
     foreach (ApiQueryResultNode *result, revs)
     {
-        int revision_ID = WIKI_UNKNOWN_REVID;
+        revid_ht revision_ID = WIKI_UNKNOWN_REVID;
         if (result->Attributes.contains("revid"))
         {
-            revision_ID = result->GetAttribute("revid").toInt();
+            revision_ID = result->GetAttribute("revid").toLongLong();
             if (editToBeReverted->RevID == revision_ID)
             {
                 continue;
@@ -520,7 +520,7 @@ bool RevertQuery::evaluateRevert()
             return true;
         }
         QString rv = info->GetAttribute("revid");
-        if (rv.toInt() != this->SR_RevID)
+        if (rv.toLongLong() != this->SR_RevID)
         {
             this->displayError("Unable to rollback the edit because query used to retrieve the content of previous"\
                                " version returned invalid RevID");
@@ -569,7 +569,7 @@ bool RevertQuery::evaluateRevert()
         return true;
     }
     // Newest revision is always first
-    this->SR_BaseRevID = revs.first()->GetAttribute("revid", QString::number(WIKI_UNKNOWN_REVID)).toInt();
+    this->SR_BaseRevID = revs.first()->GetAttribute("revid", QString::number(WIKI_UNKNOWN_REVID)).toLongLong();
     this->SR_BaseTimestamp = revs.first()->GetAttribute("timestamp");
     // if the latest revid doesn't match our revid it means that someone made an edit
     bool passed = true;
@@ -579,11 +579,11 @@ bool RevertQuery::evaluateRevert()
     {
         if (e->Attributes.contains("revid"))
         {
-            if (this->editToBeReverted->RevID == e->GetAttribute("revid").toInt())
+            if (this->editToBeReverted->RevID == e->GetAttribute("revid").toLongLong())
                 continue;
-            if (this->editToBeReverted->RevID != WIKI_UNKNOWN_REVID && e->GetAttribute("revid").toInt() > this->editToBeReverted->RevID)
+            if (this->editToBeReverted->RevID != WIKI_UNKNOWN_REVID && e->GetAttribute("revid").toLongLong() > this->editToBeReverted->RevID)
             {
-                HUGGLE_DEBUG("RevID " + QString::number(e->GetAttribute("revid").toInt()) + " > " + QString::number(this->editToBeReverted->RevID), 2);
+                HUGGLE_DEBUG("RevID " + QString::number(e->GetAttribute("revid").toLongLong()) + " > " + QString::number(this->editToBeReverted->RevID), 2);
                 if (Configuration::HuggleConfiguration->UserConfig->AutomaticallyResolveConflicts &&
                     Configuration::HuggleConfiguration->UserConfig->RevertNewBySame &&
                     e->Attributes.contains("user") &&
@@ -649,7 +649,7 @@ bool RevertQuery::evaluateRevert()
                                              + sanitized + " != " + this->editToBeReverted->User->Username, 2);
             }
             // we got it, this is the revision we want to revert to
-            this->SR_RevID = node->GetAttribute("revid").toInt();
+            this->SR_RevID = node->GetAttribute("revid").toLongLong();
             this->SR_Target = sanitized;
             break;
         }

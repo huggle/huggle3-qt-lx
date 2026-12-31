@@ -188,7 +188,7 @@ bool HuggleUIJS::show_tray_message(QString heading, QString message)
     return true;
 }
 
-bool HuggleUIJS::display_revid(int revid, QString wiki_name)
+bool HuggleUIJS::display_revid(double revid, QString wiki_name)
 {
     if (!MainWindow::HuggleMain)
         return false;
@@ -197,7 +197,7 @@ bool HuggleUIJS::display_revid(int revid, QString wiki_name)
     if (!site)
         return false;
 
-    MainWindow::HuggleMain->DisplayRevid(revid, site);
+    MainWindow::HuggleMain->DisplayRevid(static_cast<revid_ht>(revid), site);
     return true;
 }
 
@@ -330,7 +330,7 @@ bool HuggleUIJS::editing_checks()
     return Huggle::MainWindow::HuggleMain->EditingChecks();
 }
 
-bool HuggleUIJS::insert_edit_to_queue(QString site_name, int rev_id)
+bool HuggleUIJS::insert_edit_to_queue(QString site_name, double rev_id)
 {
     if (!Huggle::MainWindow::HuggleMain)
     {

@@ -264,7 +264,7 @@ namespace Huggle
             UAAReport *fUaaReportForm = nullptr;
             WhitelistForm *fWhitelist = nullptr;
             QSystemTrayIcon TrayIcon;
-            int LastTPRevID;
+            revid_ht LastTPRevID;
             //! This is a query for rollback of current edit which we need to keep in case
             //! that user wants to display their own revert instead of next page
             Collectable_SmartPtr<Query> qNext;
@@ -463,7 +463,7 @@ namespace Huggle
             QString RestoreText;
             //! Latest revision of the page that is overwritten by the restored one
             QString RestoreBaseTimestamp;
-            int RestoreBaseRevID = WIKI_UNKNOWN_REVID;
+            revid_ht RestoreBaseRevID = WIKI_UNKNOWN_REVID;
             //! Revisions of the page that user could see when they asked to restore one of them
             QList<revid_ht> RestoreKnownRevisions;
             ReloginForm *fRelogin = nullptr;

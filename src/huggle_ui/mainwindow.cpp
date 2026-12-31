@@ -1455,7 +1455,7 @@ void MainWindow::finishRestore()
     // Now check if somebody didn't change the page since user opened it
     bool failed = false;
     QString user;
-    long latest = WIKI_UNKNOWN_REVID;
+    revid_ht latest = WIKI_UNKNOWN_REVID;
     QString result = WikiUtil::EvaluateWikiPageContents(this->RestoreLatestQuery, &failed, &this->RestoreBaseTimestamp, nullptr, &user, &latest);
     if (failed)
     {
@@ -1463,7 +1463,7 @@ void MainWindow::finishRestore()
         Syslog::HuggleLogs->ErrorLog(_l("main-restore-latest-fail", result));
         return;
     }
-    this->RestoreBaseRevID = static_cast<int>(latest);
+    this->RestoreBaseRevID = latest;
     this->RestoreQuery.Delete();
     this->RestoreLatestQuery.Delete();
     if (this->RestoreKnownRevisions.contains(latest))
@@ -3979,10 +3979,11 @@ void Huggle::MainWindow::on_actionCopy_system_log_to_clipboard_triggered()
 void Huggle::MainWindow::on_actionDisplay_revid_triggered()
 {
     bool ok;
-    int revid = QInputDialog::getInt(this, "Display revid", "Revision ID:", 947919407, 1, 2147483647, 1, &ok);
+    // There is no input for 64 bit integers, double can hold every revision ID exactly
+    double revid = QInputDialog::getDouble(this, "Display revid", "Revision ID:", 947919407, 1, 9007199254740991, 0, &ok);
     if (!ok)
         return;
-    this->DisplayRevid(revid, this->GetCurrentWikiSite());
+    this->DisplayRevid(static_cast<revid_ht>(revid), this->GetCurrentWikiSite());
 }
 
 void Huggle::MainWindow::on_actionPlay_sound_triggered()

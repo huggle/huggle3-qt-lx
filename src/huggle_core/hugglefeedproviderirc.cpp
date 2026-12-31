@@ -219,9 +219,9 @@ void HuggleFeedProviderIRC::ParseEdit(QString line)
         return;
     }
 #ifdef QT6_BUILD
-    edit->OldID = line.mid(0, line.indexOf(QString(QChar(003)))).toInt();
+    edit->OldID = line.mid(0, line.indexOf(QString(QChar(003)))).toLongLong();
 #else
-    edit->OldID = line.midRef(0, line.indexOf(QString(QChar(003)))).toInt();
+    edit->OldID = line.midRef(0, line.indexOf(QString(QChar(003)))).toLongLong();
 #endif
     if (!line.contains(QString(QChar(003)) + "03"))
     {

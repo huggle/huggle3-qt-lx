@@ -40,13 +40,13 @@ void EditBarItem::mousePressEvent(QMouseEvent *event)
     {
         if (this->IsUser)
         {
-            Huggle::MainWindow::HuggleMain->wUserInfo->JumpToSpecificContrib(this->RevID.toLong(), this->Page);
+            Huggle::MainWindow::HuggleMain->wUserInfo->JumpToSpecificContrib(this->RevID.toLongLong(), this->Page);
         } else
         {
             if (this->RowId < 0)
-                MainWindow::HuggleMain->wHistory->GetEdit(this->RevID.toLong(), QString("prev"), this->Username, _l("wait"));
+                MainWindow::HuggleMain->wHistory->GetEdit(this->RevID.toLongLong(), QString("prev"), this->Username, _l("wait"));
             else
-               MainWindow::HuggleMain->wHistory->GetEdit(this->RevID.toLong(), QString("prev"), this->RowId, _l("wait"));
+               MainWindow::HuggleMain->wHistory->GetEdit(this->RevID.toLongLong(), QString("prev"), this->RowId, _l("wait"));
         }
     }
 }

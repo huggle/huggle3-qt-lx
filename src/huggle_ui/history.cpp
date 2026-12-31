@@ -216,7 +216,7 @@ void History::Tick()
     {
         bool failed = false;
         QString user, title, timestamp;
-        long revid;
+        revid_ht revid;
         QString result = WikiUtil::EvaluateWikiPageContents(this->qEdit, &failed, &timestamp, nullptr, &user, &revid, nullptr, &title);
         int revisions = this->qEdit->GetApiQueryResult()->GetNodes("rev").count();
         WikiSite *site = this->qEdit->GetSite();

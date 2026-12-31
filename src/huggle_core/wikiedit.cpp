@@ -304,7 +304,7 @@ bool WikiEdit::finalizePostProcessing()
                 this->IsValid = false;
             }
             if (revision->Attributes.contains("revid"))
-                this->RevID = revision->GetAttribute("revid").toInt();
+                this->RevID = revision->GetAttribute("revid").toLongLong();
             if (revision->Attributes.contains("timestamp"))
                 this->Time = MediaWiki::FromMWTimestamp(revision->GetAttribute("timestamp"));
             if (revision->Attributes.contains("comment"))

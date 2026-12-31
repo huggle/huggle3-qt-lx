@@ -86,11 +86,11 @@ namespace Huggle
             bool oneEditOnly = false;
             bool rollingBack = false;
             bool preflightFinished = false;
-            int SR_RevID;
+            revid_ht SR_RevID;
             int SR_Depth;
             QString SR_Target = "";
             //! Latest revision of the page that was checked for new edits, software rollback must not overwrite anything newer than that
-            int SR_BaseRevID = WIKI_UNKNOWN_REVID;
+            revid_ht SR_BaseRevID = WIKI_UNKNOWN_REVID;
             QString SR_BaseTimestamp = "";
     };
 

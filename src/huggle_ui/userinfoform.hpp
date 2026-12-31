@@ -61,7 +61,7 @@ namespace Huggle
             ~UserinfoForm();
             void ChangeUser(WikiUser *user);
             void Read();
-            void JumpToSpecificContrib(long revid, QString page);
+            void JumpToSpecificContrib(revid_ht revid, QString page);
             QList<revid_ht> GetTopRevisions();
             QList<UserInfoFormHistoryItem> Items;
 

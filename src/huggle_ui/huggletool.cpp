@@ -182,7 +182,7 @@ void HuggleTool::finishPage()
         this->edit = new WikiEdit();
         this->edit->Page = new WikiPage(item->GetAttribute("title"), this->query->GetSite());
         this->edit->User = new WikiUser(item->GetAttribute("user"), this->query->GetSite());
-        this->edit->RevID = item->GetAttribute("revid").toInt();
+        this->edit->RevID = item->GetAttribute("revid").toLongLong();
         QueryPool::HugglePool->PreProcessEdit(this->edit);
         QueryPool::HugglePool->PostProcessEdit(this->edit);
         this->queryPhase = HUGGLETOOL_RETRIEVING_USER_LAST_EDIT;
@@ -212,7 +212,7 @@ void HuggleTool::finishPage()
                 this->edit->User = new WikiUser(rev->GetAttribute("user"), this->query->GetSite());
             }
             if (rev->Attributes.contains("revid"))
-                this->edit->RevID = rev->GetAttribute("revid").toInt();
+                this->edit->RevID = rev->GetAttribute("revid").toLongLong();
         }
         if (this->edit->User == nullptr)
         {

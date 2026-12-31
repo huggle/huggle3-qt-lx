@@ -222,7 +222,7 @@ void UserinfoForm::OnTick()
     }
 }
 
-void UserinfoForm::JumpToSpecificContrib(long revid, QString page)
+void UserinfoForm::JumpToSpecificContrib(revid_ht revid, QString page)
 {
     // in case there are no edits we can safely quit here, there is also check because
     // we must not retrieve edit until previous operation did finish
@@ -273,7 +273,7 @@ QList<revid_ht> UserinfoForm::GetTopRevisions()
 
 void UserinfoForm::on_tableWidget_clicked(const QModelIndex &index)
 {
-    this->JumpToSpecificContrib(this->ui->tableWidget->item(index.row(), 2)->text().toLong(),
+    this->JumpToSpecificContrib(this->ui->tableWidget->item(index.row(), 2)->text().toLongLong(),
                  this->ui->tableWidget->item(index.row(), 0)->text());
 }
 

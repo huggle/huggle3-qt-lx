@@ -236,7 +236,7 @@ void HistoryForm::onTick01()
                 }
             }
         }
-        bool selected = this->CurrentEdit->RevID == item->RevID.toInt();
+        bool selected = this->CurrentEdit->RevID == item->RevID.toLongLong();
         if (selected && x == 0)
             IsLatest = true;
         item->IsCurrent = true;
@@ -368,7 +368,7 @@ void HistoryForm::Display(int row, QString html, bool turtlemode)
         return;
     }
 
-    int revid = this->ui->tableWidget->item(row, 5)->text().toInt();
+    revid_ht revid = this->ui->tableWidget->item(row, 5)->text().toLongLong();
     previous_edit = this->CurrentEdit->Page->PageName;
     if (revid == 0)
         return;
@@ -376,14 +376,14 @@ void HistoryForm::Display(int row, QString html, bool turtlemode)
     this->GetEdit(revid, "prev", row, html, turtlemode);
 }
 
-void HistoryForm::GetEdit(long revid, QString prev, int row, QString html, bool turtlemode)
+void HistoryForm::GetEdit(revid_ht revid, QString prev, int row, QString html, bool turtlemode)
 {
     this->PreviouslySelectedRow = this->SelectedRow;
     this->SelectedRow = row;
     this->GetEdit(revid, prev, this->ui->tableWidget->item(row, 1)->text(), html, turtlemode);
 }
 
-void HistoryForm::GetEdit(long revid, QString prev, QString user, QString html, bool turtlemode)
+void HistoryForm::GetEdit(revid_ht revid, QString prev, QString user, QString html, bool turtlemode)
 {
     this->RetrievingEdit = true;
     Collectable_SmartPtr<WikiEdit> edit = WikiEdit::FromCacheByRevID(revid, prev);
@@ -481,7 +481,7 @@ void HistoryForm::on_tableWidget_itemSelectionChanged()
     }
     else if (rows.count() > 1)
     {
-        int max = this->ui->tableWidget->item(rows[0], 5)->text().toInt();
+        revid_ht max = this->ui->tableWidget->item(rows[0], 5)->text().toLongLong();
         QString min;
         int row_id = rows[rows.count() - 1];
         if (this->ui->tableWidget->rowCount() > row_id + 1)

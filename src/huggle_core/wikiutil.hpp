@@ -126,7 +126,7 @@ namespace Huggle
         HUGGLE_EX_CORE Collectable_SmartPtr<EditQuery> EditPage(WikiSite *site, const QString &page, const QString &text, const QString &summary = "Edited using huggle", bool minor = false,
                                                                 const QString &BaseTimestamp = "", unsigned int section = 0);
         HUGGLE_EX_CORE Collectable_SmartPtr<EditQuery> EditPage(WikiPage *page, const QString &text, QString summary = "Edited using huggle", bool minor = false,
-                                                                const QString &BaseTimestamp = "", unsigned int section = 0, int BaseRevID = WIKI_UNKNOWN_REVID, bool NoCreate = false);
+                                                                const QString &BaseTimestamp = "", unsigned int section = 0, revid_ht BaseRevID = WIKI_UNKNOWN_REVID, bool NoCreate = false);
         /*!
          * \brief EvaluateWikiPageContents evaluates the result of query
          * This function can be only used to check the results of query that was created in order to
@@ -141,7 +141,7 @@ namespace Huggle
          * \return Text of wiki page or error message
          */
         HUGGLE_EX_CORE QString EvaluateWikiPageContents(ApiQuery *query, bool *failed, QString *ts = nullptr, QString *comment = nullptr,
-                                                        QString *user = nullptr, long *revid = nullptr, int *reason = nullptr,
+                                                        QString *user = nullptr, revid_ht *revid = nullptr, int *reason = nullptr,
                                                         QString *title = nullptr);
         HUGGLE_EX_CORE QString EvaluatePageFounder(ApiQueryResult *result, bool *failed, QString *error = nullptr);
         HUGGLE_EX_CORE void PatrolEdit(WikiEdit *edit);

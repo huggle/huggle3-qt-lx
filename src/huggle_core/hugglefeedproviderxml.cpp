@@ -339,7 +339,7 @@ void HuggleFeedProviderXml::processBufs()
         edit->Bot = Generic::SafeBool(element.attribute("bot"));
         edit->NewPage = (element.attribute("type") == "new");
         edit->IsMinor = Generic::SafeBool(element.attribute("minor"));
-        edit->RevID = element.attribute("revid").toLong();
+        edit->RevID = element.attribute("revid").toLongLong();
         edit->User = new WikiUser(element.attribute("user"), this->GetSite());
         edit->Summary = element.attribute("summary");
         if (element.attributes().contains("length_new")
@@ -348,7 +348,7 @@ void HuggleFeedProviderXml::processBufs()
             long size = element.attribute("length_new").toLong() - element.attribute("length_old").toLong();
             edit->SetSize(size);
         }
-        edit->OldID = element.attribute("oldid").toInt();
+        edit->OldID = element.attribute("oldid").toLongLong();
 #ifdef QT6_BUILD
         ts.setSecsSinceEpoch(element.attribute("timestamp").toUInt());
 #else

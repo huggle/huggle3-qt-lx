@@ -218,7 +218,7 @@ void HuggleFeedProviderWiki::processEdit(const QDomElement& item)
         edit->Bot = true;
     if (item.attributes().contains("revid"))
     {
-        edit->RevID = QString(item.attribute("revid")).toInt();
+        edit->RevID = item.attribute("revid").toLongLong();
         if (!edit->RevID)
             edit->RevID = WIKI_UNKNOWN_REVID;
 

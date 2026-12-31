@@ -83,7 +83,8 @@ QJSValue JSMarshallingHelper::FromEdit(WikiEdit *edit, QJSEngine *engine, int po
     o.setProperty("ContentModel", edit->ContentModel);
     o.setProperty("Bot", QJSValue(edit->Bot));
     o.setProperty("CurrentUserWarningLevel", QJSValue(static_cast<int>(edit->CurrentUserWarningLevel)));
-    o.setProperty("Diff", QJSValue(static_cast<int>(edit->Diff)));
+    // JS has no 64 bit integers, but double can hold every revision ID exactly
+    o.setProperty("Diff", QJSValue(static_cast<double>(edit->Diff)));
     o.setProperty("DiffText", QJSValue(edit->DiffText));
     o.setProperty("DiffText_IsSplit", QJSValue(edit->DiffText_IsSplit));
     o.setProperty("DiffText_New", QJSValue(edit->DiffText_New));
@@ -106,7 +107,7 @@ QJSValue JSMarshallingHelper::FromEdit(WikiEdit *edit, QJSEngine *engine, int po
     o.setProperty("OwnEdit", QJSValue(edit->OwnEdit));
     o.setProperty("Page", FromPage(edit->Page, engine));
     o.setProperty("User", FromUser(edit->User, engine));
-    o.setProperty("RevID", static_cast<int>(edit->RevID));
+    o.setProperty("RevID", QJSValue(static_cast<double>(edit->RevID)));
     o.setProperty("Tags", FromQStringList(edit->Tags, engine));
     o.setProperty("Time", edit->Time.toString());
     o.setProperty("TPRevBaseTime", edit->TPRevBaseTime);
