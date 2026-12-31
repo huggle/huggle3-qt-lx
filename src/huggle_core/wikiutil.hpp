@@ -98,6 +98,11 @@ namespace Huggle
          * \return
          */
         HUGGLE_EX_CORE QString SanitizeUser(const QString& username);
+        //! Returns true if the text contains a template with this name, parameters of the template are ignored
+        HUGGLE_EX_CORE bool ContainsTemplate(const QString &text, const QString &name);
+        //! Returns the text without the first template that has this name, including its parameters. The text is returned
+        //! unchanged if there is no such template or if the template isn't closed
+        HUGGLE_EX_CORE QString RemoveTemplate(const QString &text, const QString &name);
         HUGGLE_EX_CORE Collectable_SmartPtr<EditQuery> PrependTextToPage(WikiPage *page, const QString &text, const QString &summary = "Edited using huggle", bool minor = false);
         HUGGLE_EX_CORE Collectable_SmartPtr<EditQuery> PrependTextToPage(const QString &page, const QString &text, QString summary = "Edited using huggle", bool minor = false, WikiSite *site = nullptr);
         HUGGLE_EX_CORE Collectable_SmartPtr<EditQuery> AppendTextToPage(const QString &page, const QString &text, QString summary = "Edited using huggle", bool minor = false, WikiSite *site = nullptr);

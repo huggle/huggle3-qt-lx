@@ -60,6 +60,8 @@ namespace Huggle
             Collectable_SmartPtr<EditQuery> qEdit;
             QHash<QString,QLineEdit*> Arguments;
             QHash<QString,QCheckBox*> CheckBoxes;
+            //! Tags that were in the page when the form was loaded, these were checked for the user
+            QStringList TagsInPage;
             Ui::WikiPageTagsForm *ui;
     };
 }

@@ -200,6 +200,72 @@ QString WikiUtil::SanitizeUser(const QString& username)
     return username;
 }
 
+//! Names of templates are compared in this form, underscores are same as spaces and we ignore the case
+static QString normalizeTemplateName(QString name)
+{
+    return name.replace('_', ' ').simplified().toLower();
+}
+
+//! Returns position of the first template that has exactly this name, or -1
+static int findTemplate(const QString &text, const QString &name)
+{
+    QString wanted = normalizeTemplateName(name);
+    int start = text.indexOf("{{");
+    while (start >= 0)
+    {
+        int name_start = start + 2;
+        int name_end = name_start;
+        while (name_end < text.size() && text.at(name_end) != '|' && text.at(name_end) != '{' && text.at(name_end) != '}')
+            name_end++;
+        if (name_end < text.size() && text.at(name_end) != '{' && normalizeTemplateName(text.mid(name_start, name_end - name_start)) == wanted)
+            return start;
+        start = text.indexOf("{{", name_start);
+    }
+    return -1;
+}
+
+bool WikiUtil::ContainsTemplate(const QString &text, const QString &name)
+{
+    return findTemplate(text, name) >= 0;
+}
+
+QString WikiUtil::RemoveTemplate(const QString &text, const QString &name)
+{
+    int start = findTemplate(text, name);
+    if (start < 0)
+        return text;
+    // Parameters may contain other templates, so we need to find the brackets that belong to this one
+    int depth = 0;
+    int end = start;
+    do
+    {
+        if (end + 1 >= text.size())
+        {
+            // this means that there is some syntax error in page, which is not our problem
+            // we just skip that broken template
+            return text;
+        }
+        if (text.at(end) == '{' && text.at(end + 1) == '{')
+        {
+            depth++;
+            end += 2;
+        }
+        else if (text.at(end) == '}' && text.at(end + 1) == '}')
+        {
+            depth--;
+            end += 2;
+        }
+        else
+        {
+            end++;
+        }
+    } while (depth > 0);
+    // if the template was alone on its line we should remove the newline as well
+    if ((start == 0 || text.at(start - 1) == '\n') && end < text.size() && text.at(end) == '\n')
+        end++;
+    return QString(text).remove(start, end - start);
+}
+
 Collectable_SmartPtr<ApiQuery> WikiUtil::Unwatchlist(WikiPage *page)
 {
     ApiQuery *wt = new ApiQuery(ActionUnwatch, page->GetSite());

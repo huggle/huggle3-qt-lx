@@ -154,6 +154,8 @@ class HuggleTest : public QObject
         void testCaseRetrieveIncompleteEditByRevid();
         void testCaseWikiFeedHiddenUser();
         void testCaseFilterOwnEdits();
+        void testCaseTemplates_data();
+        void testCaseTemplates();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -1767,6 +1769,47 @@ void HuggleTest::testCaseWikiFeedHiddenUser()
         edit->DecRef();
     }
     QCOMPARE(users, QStringList() << "First 1" << "Second 4");
+}
+
+void HuggleTest::testCaseTemplates_data()
+{
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<bool>("found");
+    QTest::addColumn<QString>("removed");
+
+    QTest::newRow("simple") << "cleanup" << "{{cleanup}}\nText" << true << "Text";
+    QTest::newRow("case") << "cleanup" << "{{Cleanup}}\nText" << true << "Text";
+    QTest::newRow("parameters") << "cleanup" << "{{cleanup|date=May 2020}}\nText" << true << "Text";
+    QTest::newRow("parameters on lines") << "cleanup" << "{{cleanup\n| date = May 2020\n}}\nText" << true << "Text";
+    QTest::newRow("spaces") << "BLP PROD" << "{{ BLP_PROD }}\nText" << true << "Text";
+    QTest::newRow("underscore") << "BLP_PROD" << "{{BLP PROD}}\nText" << true << "Text";
+    QTest::newRow("longer name") << "cleanup" << "{{Cleanup-bare URLs}}\nText" << false << "{{Cleanup-bare URLs}}\nText";
+    QTest::newRow("longer name with space") << "cleanup" << "{{Cleanup bare}}\nText" << false << "{{Cleanup bare}}\nText";
+    QTest::newRow("after longer name") << "cleanup" << "{{Cleanup-bare URLs}}\n{{cleanup}}\nText" << true << "{{Cleanup-bare URLs}}\nText";
+    QTest::newRow("in parameter") << "cleanup" << "{{tl|cleanup}}\nText" << false << "{{tl|cleanup}}\nText";
+    QTest::newRow("nested") << "cleanup" << "{{cleanup|reason={{tl|a|{{b}}}}}}\nText {{c}}" << true << "Text {{c}}";
+    QTest::newRow("in group") << "cleanup" << "{{multiple issues|\n{{cleanup|x}}\n{{orphan}}\n}}\nText" << true << "{{multiple issues|\n{{orphan}}\n}}\nText";
+    QTest::newRow("same line") << "cleanup" << "A {{cleanup}}\nB" << true << "A \nB";
+    QTest::newRow("text after") << "cleanup" << "{{cleanup}}x" << true << "x";
+    QTest::newRow("only tag") << "cleanup" << "{{cleanup}}" << true << "";
+    QTest::newRow("not closed") << "cleanup" << "{{cleanup|{{a}}\nText" << true << "{{cleanup|{{a}}\nText";
+    QTest::newRow("only start") << "cleanup" << "Text {{cleanup" << false << "Text {{cleanup";
+    QTest::newRow("single bracket") << "cleanup" << "Text {{cleanup}" << true << "Text {{cleanup}";
+    QTest::newRow("brackets only") << "cleanup" << "{{" << false << "{{";
+    QTest::newRow("argument") << "cleanup" << "{{{cleanup}}}" << false << "{{{cleanup}}}";
+    QTest::newRow("empty") << "cleanup" << "" << false << "";
+}
+
+void HuggleTest::testCaseTemplates()
+{
+    QFETCH(QString, name);
+    QFETCH(QString, text);
+    QFETCH(bool, found);
+    QFETCH(QString, removed);
+
+    QCOMPARE(Huggle::WikiUtil::ContainsTemplate(text, name), found);
+    QCOMPARE(Huggle::WikiUtil::RemoveTemplate(text, name), removed);
 }
 
 void HuggleTest::testCaseFilterOwnEdits()

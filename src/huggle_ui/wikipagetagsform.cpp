@@ -79,31 +79,6 @@ static void Fail(Query *result)
     result->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
 }
 
-// This function will remove a tag from page text, it's case
-// insensitive and it removes even tags with parameters
-static QString ClearTag(QString tag, QString value)
-{
-    QString temp = value.toUpper();
-    QString up = tag.toUpper();
-    if (temp.contains("{{" + up))
-    {
-        int start = temp.indexOf("{{" + up);
-        if (!value.mid(start).contains("}}"))
-        {
-            // this means that there is some syntax error in page, which is not our problem
-            // we just skip that broken tag
-            return value;
-        }
-        int end = value.indexOf("}}", start) + 2;
-        // if the tag was alone on its line we should remove the newline as well
-        if ((start == 0 || value.at(start - 1) == QChar('\n')) && value.size() > end && value.at(end) == QChar('\n'))
-            end++;
-
-        value.remove(start, end - start);
-    }
-    return value;
-}
-
 void Huggle::WikiPageTagsForm_FinishRead(Query *result)
 {
     ApiQuery *retrieve = (ApiQuery*)result;
@@ -127,25 +102,9 @@ void Huggle::WikiPageTagsForm_FinishRead(Query *result)
         HUGGLE_DEBUG1("Successfully got content for " + form->page->PageName);
         return;
     }
-    int selected_tags_count = 0;
-    QString grouped;
     result->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
-    for (int i = 0; i < form->ui->tableWidgetTags->rowCount(); i++)
-    {
-        if (form->CheckBoxes[form->page->GetSite()->GetProjectConfig()->Tags.at(i)]->isChecked())
-        {
-            selected_tags_count++;
-        }
-    }
-    bool multiple_tags_selected = selected_tags_count > 1;
-    bool grouping_wanted = form->ui->checkBoxGroupTags->isChecked() && multiple_tags_selected;
-    bool place_to_top = !form->ui->checkBoxTagsAtBottom->isChecked();
-
-    // In case user wants to group all newly added tags into one, we prepare it
-    if (grouping_wanted)
-    {
-        grouped = "{{" + retrieve->GetSite()->ProjectConfig->GroupTag + "|";
-    }
+    // Tags that need to be inserted to the page
+    QStringList new_tags;
     int current_row = 0;
     while (current_row < form->ui->tableWidgetTags->rowCount())
     {
@@ -154,48 +113,51 @@ void Huggle::WikiPageTagsForm_FinishRead(Query *result)
             QString tag = form->page->GetSite()->GetProjectConfig()->Tags.at(current_row);
             if (!form->CheckBoxes.contains(tag))
                 throw new Huggle::Exception("No such a tag in hash table", BOOST_CURRENT_FUNCTION);
+            if (!form->Arguments.contains(tag))
+                throw new Huggle::Exception("No such a tag in hash table", BOOST_CURRENT_FUNCTION);
+            bool was_checked = form->TagsInPage.contains(tag);
             if (form->CheckBoxes[tag]->isChecked())
             {
-                if (!form->Arguments.contains(tag))
-                    throw new Huggle::Exception("No such a tag in hash table", BOOST_CURRENT_FUNCTION);
-                QString key = "{{" + form->page->GetSite()->GetProjectConfig()->Tags.at(current_row) + "}}";
-                if (form->page->GetSite()->GetProjectConfig()->TagsArgs.contains(tag) && !form->page->GetSite()->GetProjectConfig()->TagsArgs[tag].isEmpty())
-                {
-                    if (form->Arguments[tag]->text() == form->page->GetSite()->GetProjectConfig()->TagsArgs[tag])
-                    {
-                        UiGeneric::pMessageBox(form, "Error", "This tag requires a parameter, but you didn't provide any for it: " + tag);
-                        return;
-                    }
+                QString placeholder = form->page->GetSite()->GetProjectConfig()->TagsArgs.value(tag);
+                bool has_parameter = !placeholder.isEmpty() && form->Arguments[tag]->text() != placeholder;
+                QString key = "{{" + tag + "}}";
+                if (has_parameter)
                     key = "{{" + tag + "|" + form->Arguments[tag]->text() + "}}";
+                // A tag that is already in the page stays as it is, unless user provided a new parameter for it
+                bool keep = !has_parameter && (was_checked || WikiUtil::ContainsTemplate(text, tag));
+                if (!keep && !placeholder.isEmpty() && !has_parameter)
+                {
+                    UiGeneric::pMessageBox(form, "Error", "This tag requires a parameter, but you didn't provide any for it: " + tag);
+                    return;
                 }
-                if (!text.contains(key))
+                if (!keep && !text.contains(key))
                 {
                     // in case there is a different version of this tag in text, we need to remove it first
-                    text = ClearTag(tag, text);
-                    if (grouping_wanted)
-                    {
-                        grouped += "\n" + key;
-                    }
-                    else
-                    {
-                        if (place_to_top)
-                            text = key + "\n" + text;
-                        else
-                            text += "\n" + key;
-                    }
+                    text = WikiUtil::RemoveTemplate(text, tag);
+                    new_tags << key;
                 }
             }
-            else
+            else if (was_checked)
             {
-                text = ClearTag(tag, text);
+                text = WikiUtil::RemoveTemplate(text, tag);
             }
         }
         current_row++;
     }
-    if (grouping_wanted)
+    if (form->ui->checkBoxGroupTags->isChecked() && new_tags.count() > 1)
     {
-        grouped += "\n}}\n";
-        text = grouped + text;
+        // User wants to group all newly added tags into one
+        text = "{{" + retrieve->GetSite()->ProjectConfig->GroupTag + "|\n" + new_tags.join("\n") + "\n}}\n" + text;
+    }
+    else
+    {
+        foreach (QString key, new_tags)
+        {
+            if (form->ui->checkBoxTagsAtBottom->isChecked())
+                text += "\n" + key;
+            else
+                text = key + "\n" + text;
+        }
     }
     form->qEdit = WikiUtil::EditPage(form->page, text, Configuration::HuggleConfiguration->GenerateSuffix(
                                                            form->page->GetSite()->GetProjectConfig()->TaggingSummary,
@@ -245,8 +207,11 @@ void WikiPageTagsForm::displayTags()
             description = this->page->GetSite()->GetProjectConfig()->TagsDesc[key];
         this->ui->tableWidgetTags->insertRow(rx);
         QCheckBox *Item = new QCheckBox(this);
-        if (this->page->Contents.toLower().contains("{{" + key.toLower()))
+        if (WikiUtil::ContainsTemplate(this->page->Contents, key))
+        {
             Item->setChecked(true);
+            this->TagsInPage.append(key);
+        }
         if (this->CheckBoxes.contains(key) || this->Arguments.contains(key))
             throw new Huggle::Exception("Tag \""+ key.toLower() + "\" is already in hash list, please check in the config page that it's not duplicated", BOOST_CURRENT_FUNCTION);
         this->CheckBoxes.insert(key, Item);
