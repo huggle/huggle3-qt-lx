@@ -631,14 +631,32 @@ bool RevertQuery::evaluateRevert()
     //! \todo this list needs to be sorted by RevID
     foreach (ApiQueryResultNode *node, revs)
     {
-        if (!node->Attributes.contains("revid") || !node->Attributes.contains("user"))
+        if (!node->Attributes.contains("revid"))
         {
             // this is fucked up piece of shit
-            this->displayError("Unable to revert the page " + this->editToBeReverted->Page->PageName + " because mediawiki returned some non-sense");
+            // displayError deletes the query, so this has to be logged first
             Huggle::Syslog::HuggleLogs->DebugLog("Nonsense: " + this->qHistoryInfo->Result->Data);
+            this->displayError("Unable to revert the page " + this->editToBeReverted->Page->PageName + " because mediawiki returned some non-sense");
             return true;
         }
         QString sanitized = WikiUtil::SanitizeUser(node->GetAttribute("user"));
+        if (!node->Attributes.contains("user"))
+        {
+            // Name of the user is hidden
+            if (this->editToBeReverted->RevID != WIKI_UNKNOWN_REVID && this->editToBeReverted->RevID == node->GetAttribute("revid").toLongLong())
+            {
+                // This is the edit we are reverting, so we know who made it
+                sanitized = this->editToBeReverted->User->Username;
+            } else if (this->SR_Depth >= 1 && this->oneEditOnly)
+            {
+                sanitized = "(hidden)";
+            } else
+            {
+                // It can be another edit by the same user, so it isn't safe to restore it. MediaWiki refuses to do that as well.
+                this->displayError(_l("revert-hidden-user", this->editToBeReverted->Page->PageName));
+                return true;
+            }
+        }
         // in case we are in depth higher than 0 (we passed out own edit) and we want to revert only 1 revision we exit
         if ((this->SR_Depth >= 1 && this->oneEditOnly) || sanitized != this->editToBeReverted->User->Username)
         {

@@ -606,6 +606,7 @@
   <string name="revert-preflightcheck">Preflight check</string>
   <string name="revert-delete-instead">Delete the page instead?</string>
   <string name="revert-speedy-instead">Tag for speedy deletion instead?</string>
+  <string name="revert-hidden-user">Did not revert $1: the name of user who made one of the previous edits is hidden, so it is not possible to tell which version should be restored</string>
   <string name="revert-cannotundo">Cannot undo this edit due to conflicting intermediate edits.</string>
   <string name="revert-conflict">The page was edited by the whitelisted user &apos;$1&apos;</string>
   <string name="revert-fail">Did not revert $1: $2</string>

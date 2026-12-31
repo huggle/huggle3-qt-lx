@@ -131,6 +131,8 @@ class HuggleTest : public QObject
         void testCaseConfigurationParsedAgain_data();
         void testCaseConfigurationParsedAgain();
         void testCaseSameUserOnMultipleSites();
+        void testCaseSoftwareRollbackHiddenUser_data();
+        void testCaseSoftwareRollbackHiddenUser();
         void testCaseMessage_data();
         void testCaseMessage();
 };
@@ -883,6 +885,7 @@ class TestWiki
     public:
         struct Revision
         {
+            //! If empty, the name is hidden
             QString User;
             QString Text;
         };
@@ -982,8 +985,9 @@ class TestWiki
             for (int id = this->Revisions.count(); id > 0; id--)
             {
                 if (!requested || requested == id)
-                    result += "<rev revid=\"" + QString::number(id) + "\" timestamp=\"" + getTimestamp(id) + "\" user=\"" + this->Revisions[id - 1].User +
-                              "\">" + this->Revisions[id - 1].Text + "</rev>";
+                    result += "<rev revid=\"" + QString::number(id) + "\" timestamp=\"" + getTimestamp(id) + "\"" +
+                              (this->Revisions[id - 1].User.isEmpty() ? QString(" userhidden=\"\"") : " user=\"" + this->Revisions[id - 1].User + "\"") +
+                              ">" + this->Revisions[id - 1].Text + "</rev>";
             }
             return ("<api><query><pages><page><revisions>" + result + "</revisions></page></pages></query></api>").toUtf8();
         }
@@ -1109,6 +1113,50 @@ void HuggleTest::testCaseSoftwareRollback()
         QVERIFY(wiki.Revisions.isEmpty());
     else
         QCOMPARE(wiki.Revisions.last().Text, success ? QString("good text") : other.Text);
+}
+
+void HuggleTest::testCaseSoftwareRollbackHiddenUser_data()
+{
+    // Authors of all revisions, the oldest is first
+    QTest::addColumn<QStringList>("users");
+    // Revision that is being reverted
+    QTest::addColumn<int>("revision");
+    QTest::addColumn<bool>("last_only");
+    // Revision that should be restored, 0 if nothing should be done
+    QTest::addColumn<int>("restored");
+    QTest::newRow("reverted") << (QStringList() << "Good" << "") << 2 << false << 1;
+    QTest::newRow("previous") << (QStringList() << "Good" << "" << "Vandal") << 3 << false << 0;
+    QTest::newRow("previous, revert last only") << (QStringList() << "Good" << "" << "Vandal") << 3 << true << 2;
+    QTest::newRow("reverted and previous") << (QStringList() << "Good" << "" << "") << 3 << false << 0;
+    QTest::newRow("older") << (QStringList() << "" << "Good" << "Vandal") << 3 << false << 2;
+    QTest::newRow("newer") << (QStringList() << "Good" << "Vandal" << "") << 2 << false << 0;
+}
+
+void HuggleTest::testCaseSoftwareRollbackHiddenUser()
+{
+    QFETCH(QStringList, users);
+    QFETCH(int, revision);
+    QFETCH(bool, last_only);
+    QFETCH(int, restored);
+    TestWiki wiki;
+    foreach (const QString &user, users)
+        wiki.Revisions << TestWiki::Revision { user, "text " + QString::number(wiki.Revisions.count() + 1) };
+
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = new Huggle::WikiEdit();
+    edit->Page = new Huggle::WikiPage("Test", wiki.Site);
+    edit->User = new Huggle::WikiUser("Vandal", wiki.Site);
+    edit->RevID = revision;
+    Huggle::Collectable_SmartPtr<Huggle::RevertQuery> query = new Huggle::RevertQuery(edit, wiki.Site);
+    query->SetUsingSR(true);
+    if (last_only)
+        query->SetLast();
+    query->Process();
+
+    QTRY_VERIFY(query->IsProcessed());
+    QCOMPARE(query->IsFailed(), restored == 0);
+    QCOMPARE(wiki.Edits.count(), restored ? 1 : 0);
+    if (restored)
+        QCOMPARE(wiki.Edits.last()["text"], "text " + QString::number(restored));
 }
 
 void HuggleTest::testCaseMessage_data()
