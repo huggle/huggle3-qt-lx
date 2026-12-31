@@ -158,6 +158,8 @@ class HuggleTest : public QObject
         void testCaseTemplates_data();
         void testCaseTemplates();
         void testCaseScriptFiles();
+        void testCasePostProcessFailure_data();
+        void testCasePostProcessFailure();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -1812,6 +1814,67 @@ void HuggleTest::testCaseTemplates()
 
     QCOMPARE(Huggle::WikiUtil::ContainsTemplate(text, name), found);
     QCOMPARE(Huggle::WikiUtil::RemoveTemplate(text, name), removed);
+}
+
+//! Edit that can be post processed without the main window
+class TestEdit : public Huggle::WikiEdit
+{
+    public:
+        bool Finalize()
+        {
+            return this->finalizePostProcessing();
+        }
+};
+
+static int postprocessed_edits;
+
+static void *countPostProcessedEdit(Huggle::WikiEdit *edit)
+{
+    Q_UNUSED(edit);
+    postprocessed_edits++;
+    return nullptr;
+}
+
+void HuggleTest::testCasePostProcessFailure_data()
+{
+    QTest::addColumn<bool>("available");
+    QTest::newRow("ok") << true;
+    QTest::newRow("server error") << false;
+}
+
+void HuggleTest::testCasePostProcessFailure()
+{
+    QFETCH(bool, available);
+    TestWiki wiki;
+    wiki.Revisions << TestWiki::Revision { "Good", "good text" } << TestWiki::Revision { "Vandal", "bad text" };
+    wiki.ServerError = !available;
+    TestEdit *test_edit = new TestEdit();
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = test_edit;
+    edit->Page = new Huggle::WikiPage("Test", wiki.Site);
+    edit->User = new Huggle::WikiUser("Vandal", wiki.Site);
+    edit->RevID = 2;
+    postprocessed_edits = 0;
+    edit->PostprocessCallback = countPostProcessedEdit;
+    Huggle::QueryPool::HugglePool->PreProcessEdit(edit);
+    edit->PostProcess();
+    // This is what main window and the processor thread do
+    bool finished = false;
+    for (int i = 0; i < 200 && !finished; i++)
+    {
+        QTest::qWait(20);
+        finished = test_edit->Finalize();
+        foreach (Huggle::WikiEdit *pending, Huggle::WikiEdit_ProcessorThread::PendingEdits)
+        {
+            Huggle::WikiEdit_ProcessorThread().Process(pending);
+            pending->UnregisterConsumer(HUGGLECONSUMER_PROCESSOR);
+        }
+        Huggle::WikiEdit_ProcessorThread::PendingEdits.clear();
+    }
+    QVERIFY(finished);
+    // Everything that waits for the edit must know that it's finished, even if it can't be used
+    QVERIFY(edit->IsProcessed());
+    QCOMPARE(postprocessed_edits, 1);
+    QCOMPARE(edit->IsValid, available);
 }
 
 void HuggleTest::testCaseScriptFiles()

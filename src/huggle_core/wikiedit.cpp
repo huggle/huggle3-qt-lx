@@ -273,17 +273,18 @@ bool WikiEdit::finalizePostProcessing()
             return false;
         }
 
+        QList<ApiQueryResultNode*> revision_data;
         if (this->qRevisionInfo->IsFailed())
         {
-            // whoa it ended in error, we need to get rid of this edit somehow now
+            // whoa it ended in error, processing must finish anyway, because other components are waiting for this edit,
+            // but it will not be inserted to queue as it isn't valid
             Huggle::Syslog::HuggleLogs->WarningLog("Failed to obtain diff for " + this->Page->PageName + " the error was: " + this->qRevisionInfo->GetFailureReason());
-            this->qRevisionInfo = nullptr;
-            this->postProcessing = false;
-            return true;
+            this->IsValid = false;
+        } else
+        {
+            // parse the revision meta-data now
+            revision_data = this->qRevisionInfo->GetApiQueryResult()->GetNodes("rev");
         }
-
-        // parse the revision meta-data now
-        QList<ApiQueryResultNode*> revision_data = this->qRevisionInfo->GetApiQueryResult()->GetNodes("rev");
         // get last id
         if (revision_data.count() > 0)
         {
