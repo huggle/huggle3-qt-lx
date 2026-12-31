@@ -95,7 +95,8 @@ namespace Huggle
             bool shortcutsIgnoreConflicts = false;
             bool shortcutsRewriting = false;
             bool shortcutsModified = false;
-            int queueID = 0;
+            //! Row of the filter that is loaded in the form, -1 if there is none
+            int queueID = -1;
             bool queueModified = false;
             bool forceClose = false;
             Ui::Preferences *ui;

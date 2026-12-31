@@ -128,7 +128,6 @@ Preferences::Preferences(QWidget *parent) : HW("preferences", this, parent), ui(
         c++;
     }
 
-    this->EnableQueues(false);
     this->ui->checkBox_AutoResolveConflicts->setText(_l("config-conflicts-revert"));
     this->ui->checkBox_ConfirmUserSpaceEditRevert->setText(_l("config-confirm-user"));
     this->ui->checkBox_ConfirmOwnEditRevert->setText(_l("config-confirmselfrevert"));
@@ -342,7 +341,7 @@ static void SetValue(HuggleQueueFilterMatch matching, QComboBox *item)
 
 void Huggle::Preferences::on_listWidget_itemSelectionChanged()
 {
-    if (this->ui->listWidget->currentRow() == this->queueID)
+    if (this->isNowReloadingFilters || this->ui->listWidget->currentRow() == this->queueID)
         return;
 
     if (this->queueModified)
@@ -473,6 +472,9 @@ void Preferences::reloadUI()
     }
     this->ui->cbDefault->setCurrentIndex(d);
     this->isNowReloadingFilters = false;
+    // No filter is selected now, so the values in the form don't belong to any of them
+    this->queueID = -1;
+    this->EnableQueues(false);
     this->queueModified = false;
 }
 
@@ -1054,7 +1056,8 @@ void Huggle::Preferences::on_pushButton_QueueSave_clicked()
     filter->QueueName = this->ui->lineEdit->text();
     MainWindow::HuggleMain->Queue1->Filters();
     this->reloadUI();
-    this->queueModified = false;
+    // Keep the filter opened
+    this->ui->listWidget->setCurrentRow(id);
 }
 
 void Huggle::Preferences::on_pushButton_QueueDelete_clicked()
@@ -1079,7 +1082,6 @@ void Huggle::Preferences::on_pushButton_QueueDelete_clicked()
     }
     HuggleQueueFilter::Filters[this->defaultSite]->removeAll(filter);
     delete filter;
-    this->EnableQueues(false);
     MainWindow::HuggleMain->Queue1->Filters();
     this->reloadUI();
 }
