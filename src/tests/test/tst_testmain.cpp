@@ -159,6 +159,8 @@ class HuggleTest : public QObject
         void testCaseTemplates_data();
         void testCaseTemplates();
         void testCaseScriptFiles();
+        void testCaseUserConfigQuotes_data();
+        void testCaseUserConfigQuotes();
         void testCaseWhitelistChunks_data();
         void testCaseWhitelistChunks();
         void testCasePostProcessFailure_data();
@@ -1817,6 +1819,52 @@ void HuggleTest::testCaseTemplates()
 
     QCOMPARE(Huggle::WikiUtil::ContainsTemplate(text, name), found);
     QCOMPARE(Huggle::WikiUtil::RemoveTemplate(text, name), removed);
+}
+
+void HuggleTest::testCaseUserConfigQuotes_data()
+{
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<QString>("shortcut");
+    QTest::newRow("no quotes") << "Reverted an edit" << "Ctrl+Q";
+    QTest::newRow("apostrophe") << "Please don't do this" << "Ctrl+'";
+    QTest::newRow("only apostrophes") << "''" << "'";
+    QTest::newRow("bold text") << "'''Warning''': \"x\"" << "Ctrl+\"";
+    QTest::newRow("backslash") << "a \\n b\\" << "Ctrl+\\";
+    QTest::newRow("comment") << "a # b: c" << "Ctrl+#";
+}
+
+void HuggleTest::testCaseUserConfigQuotes()
+{
+    QFETCH(QString, text);
+    QFETCH(QString, shortcut);
+    TestWiki wiki;
+    QHash<QString, Huggle::Shortcut> original_shortcuts = hcfg->Shortcuts;
+    QStringList summaries = QStringList() << text << "Second";
+    Huggle::WikiSite *site = wiki.AddSite("second");
+    // This is normally done during login
+    wiki.Site->ProjectConfig->Site = wiki.Site;
+    site->ProjectConfig->Site = site;
+    Huggle::HuggleQueueFilter::ResetFilters(wiki.Site);
+    Huggle::HuggleQueueFilter::ResetFilters(site);
+    // This is what the user could write to their config page
+    QString page = "---\nenable: true\ntemplate-summ:\n";
+    foreach (QString summary, summaries)
+        page += "    - \"" + QString(summary).replace("\\", "\\\\").replace("\"", "\\\"") + "\"\n";
+    QString error;
+    QVERIFY2(wiki.Site->UserConfig->ParseYAML(page, wiki.Site->ProjectConfig, true, &error), error.toUtf8().data());
+    QCOMPARE(wiki.Site->ProjectConfig->RevertSummaries, summaries);
+    hcfg->Shortcuts["main-talk"].QAccel = shortcut;
+    hcfg->Shortcuts["main-talk"].Modified = true;
+
+    // Now save it and login again
+    page = wiki.Site->UserConfig->MakeLocalUserConfig(wiki.Site->ProjectConfig);
+    hcfg->Shortcuts = original_shortcuts;
+    bool parsed = site->UserConfig->ParseYAML(page, site->ProjectConfig, true, &error);
+    QString loaded_shortcut = hcfg->Shortcuts["main-talk"].QAccel;
+    hcfg->Shortcuts = original_shortcuts;
+    QVERIFY2(parsed, error.toUtf8().data());
+    QCOMPARE(site->ProjectConfig->RevertSummaries, summaries);
+    QCOMPARE(loaded_shortcut, shortcut);
 }
 
 void HuggleTest::testCaseWhitelistChunks_data()

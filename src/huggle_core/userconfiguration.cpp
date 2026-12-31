@@ -203,6 +203,12 @@ QString SanitizeString(QString s)
     return s;
 }
 
+//! Returns the text in single quotes, the only character that must be escaped there is the quote itself
+static QString SingleQuoted(QString s)
+{
+    return "'" + s.replace("'", "''") + "'";
+}
+
 void AppendConf(QString *conf, const QString& key, const QString &value)
 {
     conf->append(key + ": \"" + SanitizeString(value) + "\"\n");
@@ -312,7 +318,7 @@ QString UserConfiguration::MakeLocalUserConfig(ProjectConfiguration *Project)
         Shortcut s_ = Configuration::HuggleConfiguration->Shortcuts[key];
         if (s_.Modified)
         {
-            si += "    '" + s_.Name + "': '" + s_.QAccel + "'\n";
+            si += "    " + SingleQuoted(s_.Name) + ": " + SingleQuoted(s_.QAccel) + "\n";
             modified_++;
         }
     }
@@ -353,10 +359,10 @@ QString UserConfiguration::MakeLocalUserConfig(ProjectConfiguration *Project)
                 {
                     if (x+1 < list.count())
                     {
-                        configuration += "    - '" + list.at(x) + "'\n";
+                        configuration += "    - " + SingleQuoted(list.at(x)) + "\n";
                     } else
                     {
-                        configuration += "    - '" + list.at(x) + "'\n\n";
+                        configuration += "    - " + SingleQuoted(list.at(x)) + "\n\n";
                     }
                     x++;
                 }
