@@ -49,6 +49,8 @@ namespace Huggle
             void writeProgress(qint64 n, qint64 m);
         private:
             QNetworkReply *networkReply;
+            //! Data received so far
+            QByteArray temp;
     };
 }
 

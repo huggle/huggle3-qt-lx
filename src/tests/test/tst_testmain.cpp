@@ -48,6 +48,7 @@
 #include <huggle_core/apiquery.hpp>
 #include <huggle_core/apiqueryresult.hpp>
 #include <huggle_core/wikiutil.hpp>
+#include <huggle_core/wlquery.hpp>
 #include <yaml-cpp/yaml.h>
 
 class TestQuery : public Huggle::Query
@@ -158,6 +159,8 @@ class HuggleTest : public QObject
         void testCaseTemplates_data();
         void testCaseTemplates();
         void testCaseScriptFiles();
+        void testCaseWhitelistChunks_data();
+        void testCaseWhitelistChunks();
         void testCasePostProcessFailure_data();
         void testCasePostProcessFailure();
 };
@@ -1814,6 +1817,40 @@ void HuggleTest::testCaseTemplates()
 
     QCOMPARE(Huggle::WikiUtil::ContainsTemplate(text, name), found);
     QCOMPARE(Huggle::WikiUtil::RemoveTemplate(text, name), removed);
+}
+
+void HuggleTest::testCaseWhitelistChunks_data()
+{
+    QTest::addColumn<int>("split");
+    // The first name has 4 letters, 2 bytes each
+    for (int split = 0; split <= 8; split++)
+        QTest::newRow(("split after byte " + QString::number(split)).toUtf8().data()) << split;
+}
+
+void HuggleTest::testCaseWhitelistChunks()
+{
+    QFETCH(int, split);
+    // Names in cyrillic
+    QByteArray list = QByteArray::fromHex("d098d0b2d0b0d0bd") + "|" + QByteArray::fromHex("d09ed0bbd18f") + "|John";
+    TestWiki wiki;
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QString original_server = hcfg->GlobalConfig_Whitelist;
+    hcfg->GlobalConfig_Whitelist = "http://127.0.0.1:" + QString::number(server.serverPort()) + "/";
+    Huggle::Collectable_SmartPtr<Huggle::WLQuery> query = new Huggle::WLQuery(wiki.Site);
+    query->Process();
+    hcfg->GlobalConfig_Whitelist = original_server;
+    QTRY_VERIFY(server.hasPendingConnections());
+    QTcpSocket *client = server.nextPendingConnection();
+    QTRY_VERIFY(client->bytesAvailable() > 0);
+    client->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(list.size()) + "\r\n\r\n" + list.left(split));
+    client->flush();
+    // Let the query process the first part before we send the rest
+    QTest::qWait(100);
+    client->write(list.mid(split));
+    QTRY_VERIFY(query->IsProcessed());
+    QVERIFY(!query->IsFailed());
+    QCOMPARE(query->Result->Data, QString::fromUtf8(list));
 }
 
 //! Edit that can be post processed without the main window

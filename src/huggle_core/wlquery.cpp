@@ -143,12 +143,15 @@ void WLQuery::Process()
 
 void WLQuery::readData()
 {
-    this->Result->Data += QString(this->networkReply->readAll());
+    // Don't convert this to text yet, a character may be split between two parts of the data
+    this->temp += this->networkReply->readAll();
 }
 
 void WLQuery::finished()
 {
-    this->Result->Data += QString(this->networkReply->readAll());
+    this->temp += this->networkReply->readAll();
+    this->Result->Data = QString(this->temp);
+    this->temp.clear();
     if (this->WL_Type == WLQueryType_WriteWL)
     {
         Syslog::HuggleLogs->DebugLog(this->Result->Data, 2);
