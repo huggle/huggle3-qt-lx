@@ -2409,10 +2409,9 @@ static void DisplayRevid_Finish(WikiEdit *edit, void *source, QString er)
 
 static void DisplayRevid_Error(WikiEdit *edit, void *source, const QString& error)
 {
+    Q_UNUSED(edit);
     Q_UNUSED(source);
-    Syslog::HuggleLogs->ErrorLog("Unable to retrieve edit for revision " + QString::number(edit->RevID) +
-                                 " reason: " + error);
-    edit->SafeDelete();
+    Syslog::HuggleLogs->ErrorLog("Unable to retrieve edit: " + error);
 }
 
 void MainWindow::DisplayRevid(revid_ht revid, WikiSite *site)

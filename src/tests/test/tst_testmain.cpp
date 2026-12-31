@@ -147,6 +147,8 @@ class HuggleTest : public QObject
         void testCaseTokensNotRetrieved_data();
         void testCaseTokensNotRetrieved();
         void testCaseKilledQueryIsNotRestarted();
+        void testCaseRetrieveEditByRevid_data();
+        void testCaseRetrieveEditByRevid();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -987,6 +989,8 @@ class TestWiki
         QString Token = "token";
         //! Response to request for tokens, if it's not empty
         QByteArray TokensResponse;
+        //! All requests fail with HTTP error
+        bool ServerError = false;
         //! Return no revisions and no reason why there are none
         bool IncompleteResult = false;
         //! Called before a request is processed
@@ -1018,7 +1022,7 @@ class TestWiki
                     {
                         data.clear();
                         QByteArray result = this->process(QUrl(header.section(' ', 1, 1)).query(QUrl::FullyEncoded) + "&" + body);
-                        client->write("HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: " +
+                        client->write(QByteArray(this->ServerError ? "HTTP/1.1 500 Error" : "HTTP/1.1 200 OK") + "\r\nContent-Type: text/xml\r\nContent-Length: " +
                                       QByteArray::number(result.size()) + "\r\n\r\n" + result);
                     }
                 }
@@ -1064,7 +1068,7 @@ class TestWiki
                 if (!requested || requested == id)
                     result += "<rev revid=\"" + QString::number(id) + "\" timestamp=\"" + getTimestamp(id) + "\"" +
                               (this->Revisions[id - 1].User.isEmpty() ? QString(" userhidden=\"\"") : " user=\"" + this->Revisions[id - 1].User + "\"") +
-                              ">" + this->Revisions[id - 1].Text.toHtmlEscaped() + "</rev>";
+                              ">" + this->Revisions[id - 1].Text.toHtmlEscaped() + (parameters.contains("rvdiffto") ? "<diff>changes</diff>" : "") + "</rev>";
             }
             return ("<api><query><pages><page><revisions>" + result + "</revisions></page></pages></query></api>").toUtf8();
         }
@@ -1639,6 +1643,69 @@ void HuggleTest::testCaseKilledQueryIsNotRestarted()
     QTest::qWait(400);
     QCOMPARE(query->GetStatus(), Huggle::Query::StatusKilled);
     QCOMPARE(wiki.Revisions.count(), 2);
+}
+
+struct RetrievedEdit
+{
+    static void Success(Huggle::WikiEdit *edit, void *source, QString)
+    {
+        static_cast<RetrievedEdit*>(source)->Edits << edit;
+    }
+
+    static void Error(Huggle::WikiEdit *edit, void *source, QString error)
+    {
+        if (edit != nullptr)
+            error = "there should be no edit";
+        static_cast<RetrievedEdit*>(source)->Errors << error;
+    }
+
+    QList<Huggle::Collectable_SmartPtr<Huggle::WikiEdit>> Edits;
+    QStringList Errors;
+};
+
+void HuggleTest::testCaseRetrieveEditByRevid_data()
+{
+    QTest::addColumn<bool>("available");
+    QTest::newRow("success") << true;
+    QTest::newRow("failure") << false;
+}
+
+void HuggleTest::testCaseRetrieveEditByRevid()
+{
+    QFETCH(bool, available);
+    TestWiki wiki;
+    wiki.Revisions << TestWiki::Revision { "Good", "good text" } << TestWiki::Revision { "Vandal", "bad text" };
+    if (!available)
+        wiki.ServerError = true;
+    int known = Huggle::WikiEdit::EditList.count();
+    RetrievedEdit result;
+    // Same revision can be requested again before the first request is finished
+    for (int i = 0; i < 2; i++)
+    {
+        Huggle::WikiUtil::RetrieveEditByRevid(2, wiki.Site, &result, reinterpret_cast<Huggle::WikiUtil::RetrieveEditByRevid_Callback>(RetrievedEdit::Success),
+                                              reinterpret_cast<Huggle::WikiUtil::RetrieveEditByRevid_Callback>(RetrievedEdit::Error));
+        // We know nothing about the edit yet, so nobody must be able to get it
+        QCOMPARE(Huggle::WikiEdit::EditList.count(), known);
+    }
+
+    QTRY_COMPARE(result.Edits.count() + result.Errors.count(), 2);
+    if (!available)
+    {
+        QCOMPARE(result.Errors.count(), 2);
+        QVERIFY2(result.Errors[0].contains("(revision 2)"), result.Errors[0].toUtf8().data());
+        QCOMPARE(Huggle::WikiEdit::EditList.count(), known);
+        return;
+    }
+    QCOMPARE(result.Edits.count(), 2);
+    foreach (Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit, result.Edits)
+    {
+        QCOMPARE(edit->RevID, static_cast<revid_ht>(2));
+        QCOMPARE(edit->Page->Site, wiki.Site);
+        QCOMPARE(edit->User->Username, QString("Vandal"));
+        QCOMPARE(edit->DiffText, QString("changes"));
+        QCOMPARE(edit->Status, Huggle::StatusPreProcessed);
+    }
+    QCOMPARE(Huggle::WikiEdit::EditList.count(), known + 2);
 }
 
 void HuggleTest::testCaseForceWarn_data()

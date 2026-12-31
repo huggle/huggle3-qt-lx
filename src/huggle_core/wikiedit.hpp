@@ -115,7 +115,7 @@ namespace Huggle
             bool IsRevert();
             QString ContentModel;
             //! Page that was changed by edit
-            WikiPage *Page;
+            WikiPage *Page = nullptr;
             //! User who changed the page
             WikiUser *User;
             //! Edit is a minor edit

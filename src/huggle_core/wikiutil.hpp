@@ -146,12 +146,14 @@ namespace Huggle
         HUGGLE_EX_CORE Collectable_SmartPtr<ApiQuery> Unwatchlist(WikiPage *page);
         HUGGLE_EX_CORE Collectable_SmartPtr<ApiQuery> Watchlist(WikiPage *page);
         /*!
-         * \brief RetrieveEditByRevid Creates a new edit with a given Revid and queries the target site for all information needed
+         * \brief RetrieveEditByRevid Queries the target site for all information needed and creates a new edit with a given Revid
+         *
+         * The edit doesn't exist until everything is known, so nobody can find an incomplete one in the cache
          * \param revid Revision
          * \param site Site from which the revision is fetched
          * \param source Source object that will be passed as a second argument to both callbacks
          * \param callback_success this function is called on successful finish
-         * \param callback_er this function is called on error
+         * \param callback_er this function is called on error, there is no edit so the first argument is always a null pointer
          */
         HUGGLE_EX_CORE void RetrieveEditByRevid(revid_ht revid, WikiSite *site, void *source, RetrieveEditByRevid_Callback callback_success,
                                                 RetrieveEditByRevid_Callback callback_er);

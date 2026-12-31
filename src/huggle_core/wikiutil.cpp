@@ -365,8 +365,9 @@ void WikiUtil::RetrieveTokens(WikiSite *wiki_site)
 class RetrieveEditByRevid_SourceInfo
 {
     public:
+        void Fail(const QString &reason) { this->error(nullptr, this->source, reason + " (revision " + QString::number(this->revid) + ")"); }
         void *source;
-        WikiEdit *edit;
+        revid_ht revid;
         WikiUtil::RetrieveEditByRevid_Callback success;
         WikiUtil::RetrieveEditByRevid_Callback error;
 };
@@ -378,32 +379,36 @@ static void RetrieveEditByRevid_Page_OK(Query *query)
     ApiQueryResultNode *page = result->GetApiQueryResult()->GetNode("page");
     ApiQueryResultNode *revision_data = result->GetApiQueryResult()->GetNode("rev");
     ApiQueryResultNode *diff_text = result->GetApiQueryResult()->GetNode("diff");
+    Collectable_SmartPtr<WikiEdit> edit;
     if (diff_text == nullptr)
     {
-        source_info->error(source_info->edit, source_info->source, "No diff was returned for query");
+        source_info->Fail("No diff was returned for query");
     }
     if (revision_data == nullptr)
     {
-        source_info->error(source_info->edit, source_info->source, "No revision was returned by query");
+        source_info->Fail("No revision was returned by query");
         goto exit;
     }
     if (page == nullptr)
     {
         // whoa, this is an error!
-        source_info->error(source_info->edit, source_info->source, "No page info was returned by query");
+        source_info->Fail("No page info was returned by query");
         goto exit;
     }
-    source_info->edit->Page = new WikiPage(page->GetAttribute("title"), result->GetSite());
-    source_info->edit->SetSize(revision_data->GetAttribute("size", "0").toLong());
-    source_info->edit->Summary = revision_data->GetAttribute("comment");
-    source_info->edit->Time = MediaWiki::FromMWTimestamp(revision_data->GetAttribute("timestamp"));
-    source_info->edit->User = new WikiUser(revision_data->GetAttribute("user"), result->GetSite());
+    edit = new WikiEdit();
+    edit->Diff = source_info->revid;
+    edit->RevID = source_info->revid;
+    edit->Page = new WikiPage(page->GetAttribute("title"), result->GetSite());
+    edit->SetSize(revision_data->GetAttribute("size", "0").toLong());
+    edit->Summary = revision_data->GetAttribute("comment");
+    edit->Time = MediaWiki::FromMWTimestamp(revision_data->GetAttribute("timestamp"));
+    edit->User = new WikiUser(revision_data->GetAttribute("user"), result->GetSite());
     // pre process the edit
-    QueryPool::HugglePool->PreProcessEdit(source_info->edit);
+    QueryPool::HugglePool->PreProcessEdit(edit);
     // \bug now put the diff into the diff store, keep in mind that edit is still not postprocessed so many things are probably not going to be evaluated
     // we need to wait for post processing to finish here, it's just that there isn't really any simple way to accomplish that
-    source_info->edit->DiffText = diff_text->Value;
-    source_info->success(source_info->edit, source_info->source, "");
+    edit->DiffText = diff_text->Value;
+    source_info->success(edit, source_info->source, "");
 exit:
     delete source_info;
     query->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
@@ -413,7 +418,7 @@ static void RetrieveEditByRevid_Page_ER(Query *query)
 {
     // The query has failed, let's call the failure callback :(
     RetrieveEditByRevid_SourceInfo *x = reinterpret_cast<RetrieveEditByRevid_SourceInfo*>(query->CallbackOwner);
-    x->error(x->edit, x->source, query->GetFailureReason());
+    x->Fail(query->GetFailureReason());
     delete x;
     query->UnregisterConsumer(HUGGLECONSUMER_CALLBACK);
 }
@@ -427,14 +432,10 @@ void WikiUtil::RetrieveEditByRevid(revid_ht revid, WikiSite *site, void *source,
     if (callback_success == nullptr)
         throw new Huggle::NullPointerException("callback_success", BOOST_CURRENT_FUNCTION);
 
-    // let's create a new edit
-    WikiEdit *edit = new WikiEdit();
-    edit->Diff = revid;
-    edit->RevID = revid;
-    // let's get the information about the page now, once that is finished, we get information about the user
+    // let's get the information about the page and user now, the edit is created once we have it
     ApiQuery *qPage = new ApiQuery(ActionQuery, site);
     RetrieveEditByRevid_SourceInfo *i = new RetrieveEditByRevid_SourceInfo();
-    i->edit = edit;
+    i->revid = revid;
     i->source = source;
     i->error = callback_er;
     i->success = callback_success;
