@@ -2238,7 +2238,7 @@ void MainWindow::Localize()
     this->ui->actionPatrol->setText(_l("main-page-patrol"));
     this->ui->actionPreferences->setText(_l("main-system-options"));
     this->ui->actionShow_talk->setText(_l("main-goto-mytalk"));
-    this->ui->actionAbort_2->setText(_l("main-system-abort"));
+    this->ui->actionAbort->setText(_l("main-system-abort"));
     this->ui->menuChange_provider->setTitle(_l("main-system-change-provider"));
     this->ui->actionIRC->setText(_l("main-system-change-provider-irc"));
     this->ui->actionEventStreams->setText("EventStreams");
@@ -3398,18 +3398,17 @@ void MainWindow::on_actionRelog_triggered()
     delete form;
 }
 
-void MainWindow::on_actionAbort_2_triggered()
+void MainWindow::on_actionAbort_triggered()
 {
     if (!this->keystrokeCheck(HUGGLE_ACCEL_MAIN_ESC))
         return;
     if (!this->RevertStack.count())
     {
-        Syslog::HuggleLogs->ErrorLog(_l("main-abort-nothing-to-stop"));
-        return;
-    }
-    if (Configuration::HuggleConfiguration->SystemConfig_InstantReverts)
-    {
-        Syslog::HuggleLogs->ErrorLog(_l("main-abort-instant-reverts-enabled"));
+        // Reverts are never delayed when instant reverts are enabled, but there may be some from the time before it was enabled
+        if (Configuration::HuggleConfiguration->SystemConfig_InstantReverts)
+            Syslog::HuggleLogs->ErrorLog(_l("main-abort-instant-reverts-enabled"));
+        else
+            Syslog::HuggleLogs->ErrorLog(_l("main-abort-nothing-to-stop"));
         return;
     }
     // we cancel the latest revert query that is waiting in a stack

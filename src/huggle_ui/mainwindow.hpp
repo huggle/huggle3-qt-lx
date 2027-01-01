@@ -353,7 +353,7 @@ namespace Huggle
             void on_actionRemove_edits_made_by_whitelisted_users_triggered();
             void on_actionDelete_all_edits_with_score_lower_than_200_triggered();
             void on_actionRelog_triggered();
-            void on_actionAbort_2_triggered();
+            void on_actionAbort_triggered();
             void on_actionUser_contributions_triggered();
             void on_actionDisplay_this_page_triggered();
             void on_actionResume_provider_triggered();

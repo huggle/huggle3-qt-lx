@@ -99,7 +99,7 @@
     </widget>
     <addaction name="actionPreferences"/>
     <addaction name="actionShow_talk"/>
-    <addaction name="actionAbort_2"/>
+    <addaction name="actionAbort"/>
     <addaction name="separator"/>
     <addaction name="actionFind"/>
     <addaction name="separator"/>
@@ -936,12 +936,6 @@
    <property name="text">
     <string>Abort</string>
    </property>
-  </action>
-  <action name="actionAbort_2">
-   <property name="text">
-    <string>Abort</string>
-   </property>
-
   </action>
   <action name="actionUser_contributions">
    <property name="text">
