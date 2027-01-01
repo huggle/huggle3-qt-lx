@@ -348,10 +348,15 @@ void HistoryForm::Clear()
         delete this->Items.at(0);
         this->Items.removeAt(0);
     }
+    // Removing of selected rows changes the selection, but that must not display anything. This is also called when the form is
+    // being deleted, at that point even the localizations may be already gone
+    bool ignore = this->IgnoreSelectionChanges;
+    this->IgnoreSelectionChanges = true;
     while (this->ui->tableWidget->rowCount() > 0)
     {
         this->ui->tableWidget->removeRow(0);
     }
+    this->IgnoreSelectionChanges = ignore;
     this->SelectedRow = -1;
 }
 
