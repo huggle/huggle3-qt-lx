@@ -33,13 +33,15 @@
 
 using namespace Huggle;
 
-static const char *EVENTSTREAMS_RECENTCHANGE_URL = "https://stream.wikimedia.org/v2/stream/recentchange";
-
-HuggleFeedProviderEventStreams::HuggleFeedProviderEventStreams(WikiSite *site) : HuggleFeed(site)
+HuggleFeedProviderEventStreams::HuggleFeedProviderEventStreams(WikiSite *site, const QString &url) : HuggleFeed(site)
 {
+    this->url = url;
     this->manager = new QNetworkAccessManager(this);
     this->watchdog = new QTimer(this);
     connect(this->watchdog, &QTimer::timeout, this, &HuggleFeedProviderEventStreams::onWatchdog);
+    this->retryTimer = new QTimer(this);
+    this->retryTimer->setSingleShot(true);
+    connect(this->retryTimer, &QTimer::timeout, this, &HuggleFeedProviderEventStreams::openConnection);
 }
 
 HuggleFeedProviderEventStreams::~HuggleFeedProviderEventStreams()
@@ -65,10 +67,18 @@ bool HuggleFeedProviderEventStreams::Start()
         return false;
     }
 
+    this->failures = 0;
+    this->isWorking = true;
+    this->openConnection();
+    return true;
+}
+
+void HuggleFeedProviderEventStreams::openConnection()
+{
     this->pendingData.clear();
     this->lastProgress = QDateTime::currentDateTime();
     QNetworkRequest request;
-    request.setUrl(QUrl(EVENTSTREAMS_RECENTCHANGE_URL));
+    request.setUrl(QUrl(this->url));
     request.setRawHeader("Accept", "text/event-stream");
     request.setRawHeader("Cache-Control", "no-cache");
     request.setRawHeader("User-Agent", QString("Huggle/%1 (native EventStreams provider)").arg(Configuration::HuggleConfiguration->HuggleVersion).toUtf8());
@@ -86,9 +96,7 @@ bool HuggleFeedProviderEventStreams::Start()
             this,
             &HuggleFeedProviderEventStreams::onError);
 #endif
-    this->isWorking = true;
     this->watchdog->start(10000);
-    return true;
 }
 
 bool HuggleFeedProviderEventStreams::IsPaused()
@@ -108,12 +116,14 @@ void HuggleFeedProviderEventStreams::Pause()
 
 bool HuggleFeedProviderEventStreams::IsWorking()
 {
-    return this->isWorking && this->reply && !this->reply->isFinished();
+    if (!this->isWorking)
+        return false;
+    return this->retryTimer->isActive() || (this->reply && !this->reply->isFinished());
 }
 
 void HuggleFeedProviderEventStreams::Stop()
 {
-    this->reconnecting = false;
+    this->retryTimer->stop();
     this->watchdog->stop();
     this->isWorking = false;
     this->isPaused = false;
@@ -178,20 +188,39 @@ void HuggleFeedProviderEventStreams::onReceive()
 
 void HuggleFeedProviderEventStreams::onFinished()
 {
-    bool shouldReconnect = this->isWorking || this->reconnecting;
+    int retryAfter = 0;
     if (this->reply)
     {
         if (this->reply->error() != QNetworkReply::NoError)
             this->lastError = this->reply->errorString();
+        else
+            this->lastError = "Connection was closed by server";
+        retryAfter = this->reply->rawHeader("Retry-After").toInt();
         QObject::disconnect(this->reply, nullptr, this, nullptr);
         this->reply->deleteLater();
         this->reply = nullptr;
     }
     this->watchdog->stop();
-    this->isWorking = false;
-    this->reconnecting = false;
-    if (shouldReconnect)
-        this->Start();
+    if (!this->isWorking)
+        return;
+
+    this->failures++;
+    if (this->failures >= HUGGLE_EVENTSTREAMS_MAX_FAILURES || retryAfter > HUGGLE_EVENTSTREAMS_MAX_RETRY_AFTER)
+    {
+        // Main window switches to another provider when this one doesn't work
+        this->isWorking = false;
+        Syslog::HuggleLogs->ErrorLog("EventStreams feed is not available, giving up: " + this->lastError);
+        return;
+    }
+
+    int delay = qMax(this->RetryInterval << (this->failures - 1), retryAfter * 1000);
+    QString message = "EventStreams feed was disconnected (" + this->lastError + "), reconnecting in " + QString::number(delay / 1000.0) + " seconds";
+    // Server closes every connection once in a while, that isn't a problem
+    if (this->failures > 1)
+        Syslog::HuggleLogs->WarningLog(message);
+    else
+        HUGGLE_DEBUG1(message);
+    this->retryTimer->start(delay);
 }
 
 void HuggleFeedProviderEventStreams::onError(QNetworkReply::NetworkError error)
@@ -203,14 +232,14 @@ void HuggleFeedProviderEventStreams::onError(QNetworkReply::NetworkError error)
 
 void HuggleFeedProviderEventStreams::onWatchdog()
 {
-    if (!this->isWorking)
+    if (!this->isWorking || !this->reply)
         return;
 
     if (this->lastProgress.secsTo(QDateTime::currentDateTime()) > 180)
     {
         Syslog::HuggleLogs->ErrorLog("EventStreams feed has timed out, reconnecting to it");
-        this->reconnecting = true;
-        this->Restart();
+        // This calls onFinished() which takes care of the rest
+        this->reply->abort();
     }
 }
 
@@ -251,7 +280,10 @@ void HuggleFeedProviderEventStreams::processEventBlock(const QByteArray &block)
     }
 
     if (eventName == "message" && !data.isEmpty())
+    {
+        this->failures = 0;
         this->processMessage(data);
+    }
     else if (eventName == "error")
         this->lastError = QString::fromUtf8(data);
 }

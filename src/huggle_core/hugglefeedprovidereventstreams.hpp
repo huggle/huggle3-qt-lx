@@ -26,6 +26,12 @@ class QNetworkAccessManager;
 class QJsonObject;
 class QJsonValue;
 
+#define HUGGLE_EVENTSTREAMS_URL "https://stream.wikimedia.org/v2/stream/recentchange"
+//! How many times in a row the connection can fail before we give up, so that other provider can be used
+#define HUGGLE_EVENTSTREAMS_MAX_FAILURES 5
+//! If server wants us to wait for more seconds than this we give up as well
+#define HUGGLE_EVENTSTREAMS_MAX_RETRY_AFTER 60
+
 namespace Huggle
 {
     class WikiEdit;
@@ -34,7 +40,7 @@ namespace Huggle
     {
             Q_OBJECT
         public:
-            HuggleFeedProviderEventStreams(WikiSite *site);
+            HuggleFeedProviderEventStreams(WikiSite *site, const QString &url = HUGGLE_EVENTSTREAMS_URL);
             ~HuggleFeedProviderEventStreams() override;
             bool Start() override;
             bool IsPaused() override;
@@ -51,6 +57,8 @@ namespace Huggle
             unsigned long long GetBytesSent() override;
             WikiEdit *RetrieveEdit() override;
             QString ToString() override;
+            //! Time in ms to wait before we connect again, it's doubled after every other failure
+            int RetryInterval = 1000;
         private slots:
             void onReceive();
             void onFinished();
@@ -61,6 +69,8 @@ namespace Huggle
             void onError(QNetworkReply::NetworkError error);
 #endif
         private:
+            void openConnection();
+            QString url;
             void processBufferedData();
             void processEventBlock(const QByteArray &block);
             void processMessage(const QByteArray &data);
@@ -70,6 +80,8 @@ namespace Huggle
             QNetworkAccessManager *manager = nullptr;
             QNetworkReply *reply = nullptr;
             QTimer *watchdog = nullptr;
+            //! Running only while we wait before connecting again
+            QTimer *retryTimer = nullptr;
             QByteArray pendingData;
             QList<WikiEdit*> buffer;
             QString lastError = "No error";
@@ -77,7 +89,8 @@ namespace Huggle
             QDateTime lastProgress;
             bool isPaused = false;
             bool isWorking = false;
-            bool reconnecting = false;
+            //! Number of connections that ended since the last change was received
+            int failures = 0;
             unsigned long long bytesRcvd = 0;
             unsigned long long bytesSent = 0;
     };

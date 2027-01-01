@@ -21,6 +21,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <huggle_core/core.hpp>
+#include <huggle_core/hugglefeedprovidereventstreams.hpp>
 #include <huggle_core/hugglefeedproviderwiki.hpp>
 #include <huggle_core/hugglefeedproviderxml.hpp>
 #include <huggle_core/huggleparser.hpp>
@@ -158,6 +159,9 @@ class HuggleTest : public QObject
         void testCaseWikiFeedHiddenUser();
         void testCaseLargeRevisionIDs();
         void testCaseXmlFeedLargeRevisionIDs();
+        void testCaseEventStreamsReconnect_data();
+        void testCaseEventStreamsReconnect();
+        void testCaseEventStreamsStop();
         void testCaseFilterOwnEdits();
         void testCaseTemplates_data();
         void testCaseTemplates();
@@ -1848,6 +1852,123 @@ void HuggleTest::testCaseXmlFeedLargeRevisionIDs()
     edit->DecRef();
     QCOMPARE(edit->RevID, static_cast<revid_ht>(5000000002));
     QCOMPARE(edit->OldID, static_cast<revid_ht>(5000000001));
+}
+
+//! Server that closes every connection after it sends the response
+class TestEventStreams : public TestXmlRcs
+{
+    public:
+        TestEventStreams()
+        {
+            this->site.CurrentFilter = Huggle::HuggleQueueFilter::DefaultFilter;
+            QObject::connect(&this->http, &QTcpServer::newConnection, &this->http, [this]()
+            {
+                QTcpSocket *client = this->http.nextPendingConnection();
+                QObject::connect(client, &QTcpSocket::readyRead, client, [this, client]()
+                {
+                    QByteArray request = client->property("data").toByteArray() + client->readAll();
+                    client->setProperty("data", request);
+                    if (!request.contains("\r\n\r\n"))
+                        return;
+                    this->Requests << request;
+                    this->Times << this->time.elapsed();
+                    client->write(this->Responses.value((this->Requests.count() - 1) % this->Responses.count()));
+                    client->disconnectFromHost();
+                });
+            });
+            this->http.listen(QHostAddress::LocalHost);
+            this->time.start();
+        }
+
+        QString GetURL() const
+        {
+            return "http://127.0.0.1:" + QString::number(this->http.serverPort()) + "/stream";
+        }
+
+        //! These are repeated when all of them are used
+        QList<QByteArray> Responses;
+        QList<QByteArray> Requests;
+        //! When were these requests received
+        QList<qint64> Times;
+
+    private:
+        QTcpServer http;
+        QElapsedTimer time;
+};
+
+static const QByteArray eventStreamsError = "HTTP/1.1 503 Error\r\nContent-Type: text/html\r\n\r\n<html>\n\nerror\n\n</html>";
+static const QByteArray eventStreamsChange = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n:ok\n\nevent: message\nid: last\ndata: {\"server_name\":\"test.wikipedia.org\","
+                                             "\"type\":\"edit\",\"title\":\"Test\",\"user\":\"User\",\"revision\":{\"new\":2,\"old\":1}}\n\n";
+
+void HuggleTest::testCaseEventStreamsReconnect_data()
+{
+    QTest::addColumn<QList<QByteArray>>("responses");
+    // 0 if the provider should never give up
+    QTest::addColumn<int>("requests");
+    // Minimal time between first 2 requests
+    QTest::addColumn<int>("delay");
+    const QByteArray empty = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
+    QTest::newRow("error") << (QList<QByteArray>() << eventStreamsError) << 5 << 20;
+    QTest::newRow("no data") << (QList<QByteArray>() << empty) << 5 << 20;
+    QTest::newRow("data") << (QList<QByteArray>() << eventStreamsChange) << 0 << 20;
+    QTest::newRow("sometimes data") << (QList<QByteArray>() << eventStreamsError << eventStreamsError << eventStreamsChange) << 0 << 20;
+    QTest::newRow("retry after") << (QList<QByteArray>() << QByteArray(eventStreamsError).replace("\r\n\r\n", "\r\nRetry-After: 1\r\n\r\n") << eventStreamsChange) << 0 << 1000;
+    QTest::newRow("retry after too long") << (QList<QByteArray>() << QByteArray(eventStreamsError).replace("\r\n\r\n", "\r\nRetry-After: 3600\r\n\r\n")) << 1 << 0;
+}
+
+void HuggleTest::testCaseEventStreamsReconnect()
+{
+    QFETCH(QList<QByteArray>, responses);
+    QFETCH(int, requests);
+    QFETCH(int, delay);
+    TestEventStreams server;
+    server.Responses = responses;
+    Huggle::HuggleFeedProviderEventStreams feed(&server.site, server.GetURL());
+    feed.RetryInterval = 20;
+    QVERIFY(feed.Start());
+    if (requests)
+    {
+        QTRY_VERIFY(!feed.IsWorking());
+        QTest::qWait(300);
+        QCOMPARE(server.Requests.count(), requests);
+        QVERIFY(feed.GetError() != "No error");
+        // It can be started again by user
+        QVERIFY(feed.Start());
+        QTRY_VERIFY(server.Requests.count() > requests);
+    } else
+    {
+        // More than the number of failures after which it gives up
+        const int count = delay < 1000 ? 12 : 2;
+        QTRY_VERIFY(server.Requests.count() >= count);
+        QVERIFY(feed.IsWorking());
+        QTRY_VERIFY(feed.ContainsEdit());
+        if (count > 2)
+            QVERIFY(server.Requests.last().toLower().contains("last-event-id: last"));
+    }
+    // Every other attempt has to wait longer, unless there were some data meanwhile. Timers can be up to 5% faster
+    delay = delay * 9 / 10;
+    if (server.Times.count() > 1)
+        QVERIFY2(server.Times[1] - server.Times[0] >= delay, QByteArray::number(server.Times[1] - server.Times[0]).data());
+    if (requests > 2)
+        QVERIFY(server.Times[4] - server.Times[3] >= delay * 8);
+}
+
+void HuggleTest::testCaseEventStreamsStop()
+{
+    TestEventStreams server;
+    server.Responses << eventStreamsError;
+    Huggle::HuggleFeedProviderEventStreams feed(&server.site, server.GetURL());
+    feed.RetryInterval = 300;
+    QVERIFY(feed.Start());
+    QTRY_COMPARE(server.Requests.count(), 1);
+    // It's waiting for the next attempt now, nobody should try to replace it with another provider
+    QTest::qWait(100);
+    QVERIFY(feed.IsWorking());
+    QVERIFY(!feed.Start());
+    feed.Stop();
+    QVERIFY(!feed.IsWorking());
+    QTest::qWait(500);
+    QCOMPARE(server.Requests.count(), 1);
 }
 
 void HuggleTest::testCaseTemplates_data()
