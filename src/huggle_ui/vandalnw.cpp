@@ -256,41 +256,35 @@ void VandalNw::GetChannel()
 
 bool VandalNw::IsParsed(WikiEdit *edit)
 {
-    int item = 0;
-    while (item < this->UnparsedRoll.count())
+    for (int item = 0; item < this->UnparsedRoll.count(); item++)
     {
         if (this->UnparsedRoll.at(item).RevID == edit->RevID)
         {
-            HAN::GenericItem roll = this->UnparsedRoll.at(item);
-            this->ProcessRollback(edit, roll.User, roll.Ident, roll.Host);
-            this->UnparsedRoll.removeAt(item);
-            return true;
+            HAN::GenericItem roll = this->UnparsedRoll.takeAt(item);
+            if (this->ProcessRollback(edit, roll.User, roll.Ident, roll.Host))
+                return true;
+            break;
         }
-        item++;
     }
-    item = 0;
-    while (item < this->UnparsedSusp.count())
-    {
-        if (this->UnparsedSusp.at(item).RevID == edit->RevID)
-        {
-            HAN::GenericItem susp = this->UnparsedSusp.at(item);
-            this->ProcessSusp(edit, susp.User, susp.Ident, susp.Host);
-            this->UnparsedSusp.removeAt(item);
-            return true;
-        }
-        item++;
-    }
-    item = 0;
-    while (item < this->UnparsedGood.count())
+    for (int item = 0; item < this->UnparsedGood.count(); item++)
     {
         if (this->UnparsedGood.at(item).RevID == edit->RevID)
         {
-            HAN::GenericItem good = this->UnparsedGood.at(item);
-            this->ProcessGood(edit, good.User, good.Ident, good.Host);
-            this->UnparsedGood.removeAt(item);
-            return true;
+            HAN::GenericItem good = this->UnparsedGood.takeAt(item);
+            if (this->ProcessGood(edit, good.User, good.Ident, good.Host))
+                return true;
+            break;
         }
-        item++;
+    }
+    for (int item = 0; item < this->UnparsedSusp.count(); item++)
+    {
+        if (this->UnparsedSusp.at(item).RevID == edit->RevID)
+        {
+            // This only changes the score, somebody still needs to check the edit
+            HAN::GenericItem susp = this->UnparsedSusp.takeAt(item);
+            this->ProcessSusp(edit, susp.User, susp.Ident, susp.Host);
+            break;
+        }
     }
     return false;
 }
@@ -379,21 +373,22 @@ void VandalNw::WriteTest(WikiEdit *edit)
     }
 }
 
-void VandalNw::ProcessGood(WikiEdit *edit, QString nick, QString ident, QString host)
+bool VandalNw::ProcessGood(WikiEdit *edit, QString nick, QString ident, QString host)
 {
     if (!Hooks::HAN_Good(edit, nick, ident, host))
-        return;
+        return false;
     edit->User->SetBadnessScore(edit->User->GetBadnessScore() - 200);
     QString sid = QString::number(edit->RevID);
     this->Insert("<font color=blue>" + nick + " saw a good edit on " + edit->GetSite()->Name + " to " + edit->Page->PageName + " by " + edit->User->Username
                      + " (" + GenerateWikiDiffLink(sid, sid, edit->GetSite()) + ")" + "</font>", HAN::MessageType_User);
     MainWindow::HuggleMain->Queue1->DeleteByRevID(edit->RevID, edit->GetSite());
+    return true;
 }
 
-void VandalNw::ProcessRollback(WikiEdit *edit, QString nick, QString ident, QString host)
+bool VandalNw::ProcessRollback(WikiEdit *edit, QString nick, QString ident, QString host)
 {
     if (!Hooks::HAN_Revert(edit, nick, ident, host))
-        return;
+        return false;
     QString sid = QString::number(edit->RevID);
     this->Insert("<font color=orange>" + nick + " did a rollback on " + edit->GetSite()->Name + " of " + edit->Page->PageName + " by " + edit->User->Username
                  + " (" + GenerateWikiDiffLink(sid, sid, edit->GetSite()) + ")" + "</font>", HAN::MessageType_User);
@@ -406,6 +401,7 @@ void VandalNw::ProcessRollback(WikiEdit *edit, QString nick, QString ident, QStr
     }
     if (MainWindow::HuggleMain != nullptr && MainWindow::HuggleMain->Queue1 != nullptr)
         MainWindow::HuggleMain->Queue1->DeleteByRevID(edit->RevID, edit->GetSite());
+    return true;
 }
 
 void VandalNw::ProcessSusp(WikiEdit *edit, QString nick, QString ident, QString hn)

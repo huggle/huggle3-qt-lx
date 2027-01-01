@@ -123,6 +123,7 @@ namespace Huggle
             void SuspiciousWikiEdit(WikiEdit *edit);
             void WarningSent(WikiUser *user, byte_ht level);
             void GetChannel();
+            //! Applies messages that were received before we knew this edit, returns true if the edit isn't needed in queue anymore
             bool IsParsed(WikiEdit *edit);
             void Rescore(WikiEdit *edit);
             void SendMessage();
@@ -142,8 +143,9 @@ namespace Huggle
             QList<HAN::GenericItem> UnparsedRoll;
             QList<HAN::GenericItem> UnparsedSusp;
         private:
-            void ProcessGood(WikiEdit *edit, QString nick, QString ident, QString host);
-            void ProcessRollback(WikiEdit *edit, QString nick, QString ident, QString host);
+            //! These return false if an extension rejected the message
+            bool ProcessGood(WikiEdit *edit, QString nick, QString ident, QString host);
+            bool ProcessRollback(WikiEdit *edit, QString nick, QString ident, QString host);
             void ProcessSusp(WikiEdit *edit, QString nick, QString ident, QString hn);
             //! Reload user list
             void refreshUL();
