@@ -64,6 +64,16 @@ void ReportUser::SilentReport(WikiUser *user)
     window->SilentReport();
 }
 
+//! Columns in the list of edits
+enum EditColumn
+{
+    EditColumn_Include,
+    EditColumn_Page,
+    EditColumn_Time,
+    EditColumn_Link,
+    EditColumn_Diff
+};
+
 ReportUser::ReportUser(QWidget *parent, bool browser) : HW("reportuser", this, parent), ui(new Ui::ReportUser)
 {
     this->isBrowser = browser;
@@ -85,7 +95,7 @@ ReportUser::ReportUser(QWidget *parent, bool browser) : HW("reportuser", this, p
     this->ui->tableWidgetEdits->setHorizontalHeaderLabels(header);
     // In case we are in browser mode we don't want to use the first column. It must be only hidden, so that indexes of
     // columns are same in both modes
-    this->ui->tableWidgetEdits->setColumnHidden(0, this->isBrowser);
+    this->ui->tableWidgetEdits->setColumnHidden(EditColumn_Include, this->isBrowser);
     this->ui->tableWidgetEdits->verticalHeader()->setVisible(false);
     this->ui->tableWidgetEdits->setEditTriggers(QAbstractItemView::NoEditTriggers);
     this->isSendingMessageNow = false;
@@ -423,14 +433,14 @@ void ReportUser::OnReportUserTimer()
                 this->ui->tableWidgetEdits->insertRow(0);
                 QCheckBox *Item = new QCheckBox(this);
                 this->checkBoxes.insert(0, Item);
-                this->ui->tableWidgetEdits->setCellWidget(0, 0, Item);
-                this->ui->tableWidgetEdits->setItem(0, 1, new QTableWidgetItem(page));
-                this->ui->tableWidgetEdits->setItem(0, 2, new QTableWidgetItem(time));
-                this->ui->tableWidgetEdits->setItem(0, 3, new QTableWidgetItem(link));
-                this->ui->tableWidgetEdits->setItem(0, 4, new QTableWidgetItem(diff));
+                this->ui->tableWidgetEdits->setCellWidget(0, EditColumn_Include, Item);
+                this->ui->tableWidgetEdits->setItem(0, EditColumn_Page, new QTableWidgetItem(page));
+                this->ui->tableWidgetEdits->setItem(0, EditColumn_Time, new QTableWidgetItem(time));
+                this->ui->tableWidgetEdits->setItem(0, EditColumn_Link, new QTableWidgetItem(link));
+                this->ui->tableWidgetEdits->setItem(0, EditColumn_Diff, new QTableWidgetItem(diff));
                 ++xx;
             }
-            this->ui->tableWidgetEdits->sortByColumn(1, Qt::DescendingOrder);
+            this->ui->tableWidgetEdits->sortByColumn(EditColumn_Time, Qt::DescendingOrder);
         }
         this->ui->tableWidgetEdits->resizeRowsToContents();
         this->qHistory.Delete();
@@ -566,7 +576,7 @@ void ReportUser::on_tableWidgetEdits_clicked(const QModelIndex &index)
     if (this->qDiff != nullptr)
         this->qDiff->Kill();
 
-    this->qDiff = WikiUtil::APIRequest(ActionCompare, this->reportedUser->GetSite(), "fromrev=" + this->ui->tableWidgetEdits->item(index.row(), 4)->text() + "&torelative=prev"\
+    this->qDiff = WikiUtil::APIRequest(ActionCompare, this->reportedUser->GetSite(), "fromrev=" + this->ui->tableWidgetEdits->item(index.row(), EditColumn_Diff)->text() + "&torelative=prev"\
                                        "&prop=" + QUrl::toPercentEncoding("diff|comment|parsedcomment"));
     this->tPageDiff->start(HUGGLE_TIMER);
 }
@@ -633,11 +643,11 @@ void ReportUser::reportUser()
     {
         if (this->checkBoxes.count() > xx)
         {
-            QCheckBox *checkBox = dynamic_cast<QCheckBox*>(this->ui->tableWidgetEdits->cellWidget(xx, 0));
+            QCheckBox *checkBox = dynamic_cast<QCheckBox*>(this->ui->tableWidgetEdits->cellWidget(xx, EditColumn_Include));
             if (checkBox->isChecked())
             {
                 ++EvidenceID;
-                reports += "[[Special:Diff/" + this->ui->tableWidgetEdits->item(xx, 3)->text() + "|" +
+                reports += "[[Special:Diff/" + this->ui->tableWidgetEdits->item(xx, EditColumn_Diff)->text() + "|" +
                            QString::number(EvidenceID) + "]] ";
             }
         }
