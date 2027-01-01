@@ -375,14 +375,25 @@ bool WikiEdit::finalizePostProcessing()
         }
         else
         {
-            result.replace("//", "https://");
             this->Page->SetContent(result);
         }
         this->qText = nullptr;
     }
 
+    if (this->qHtml != nullptr && this->qHtml->IsProcessed())
+    {
+        ApiQueryResultNode *html = this->qHtml->IsFailed() ? nullptr : this->qHtml->GetApiQueryResult()->GetNode("text");
+        if (html != nullptr)
+            this->PageHtml = html->Value;
+        else
+            Syslog::HuggleLogs->WarningLog("Unable to get formatted version of " + this->Page->PageName + ", source code will be displayed instead: " +
+                                           this->qHtml->GetFailureReason());
+        this->qHtml = nullptr;
+    }
+
     // check if everything was processed and clean up
-    if (this->processingRevs || this->processingDiff || this->processingEditInfo || this->qUser != nullptr || this->qText != nullptr || this->qFounder != nullptr || this->qCategoriesAndWatched != nullptr)
+    if (this->processingRevs || this->processingDiff || this->processingEditInfo || this->qUser != nullptr || this->qText != nullptr ||
+        this->qHtml != nullptr || this->qFounder != nullptr || this->qCategoriesAndWatched != nullptr)
         return false;
 
     this->qTalkpage = nullptr;
@@ -662,12 +673,22 @@ void WikiEdit::PostProcess()
             this->qDifference = WikiUtil::APIRequest(ActionCompare, this->GetSite(), "fromtitle=" + QUrl::toPercentEncoding(this->Page->PageName) + "&torelative=" + this->DiffTo, false, "Diff of " + this->Page->PageName);
         }
         this->processingDiff = true;
-    } else if (this->Page->Contents.isEmpty())
+    } else
     {
-        this->qText = WikiUtil::RetrieveWikiPageContents(this->Page);
-        this->qText->Target = "Retrieving content of " + this->Page->PageName;
-        HUGGLE_QP_APPEND(this->qText);
-        this->qText->Process();
+        // Source code is used to calculate the score
+        if (this->Page->Contents.isEmpty())
+        {
+            this->qText = WikiUtil::RetrieveWikiPageContents(this->Page);
+            this->qText->Target = "Retrieving content of " + this->Page->PageName;
+            HUGGLE_QP_APPEND(this->qText);
+            this->qText->Process();
+        }
+        // This is what user is going to see
+        QString page = "oldid=" + QString::number(this->RevID);
+        if (this->RevID == WIKI_UNKNOWN_REVID)
+            page = "page=" + QUrl::toPercentEncoding(this->Page->PageName);
+        this->qHtml = WikiUtil::APIRequest(ActionParse, this->GetSite(), page + "&prop=text&disableeditsection=1&disablelimitreport=1", false,
+                                           "Formatted version of " + this->Page->PageName);
     }
     if (hcfg->UserConfig->RetrieveFounder)
     {

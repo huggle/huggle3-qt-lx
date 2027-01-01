@@ -168,6 +168,8 @@ class HuggleTest : public QObject
         void testCaseWhitelistChunks();
         void testCasePostProcessFailure_data();
         void testCasePostProcessFailure();
+        void testCaseNewPage_data();
+        void testCaseNewPage();
 };
 
 //! Local replacement of XmlRcs server together with everything that the feed provider needs in order to process edits
@@ -1011,6 +1013,8 @@ class TestWiki
         QByteArray RecentChanges;
         //! Response to request for tokens, if it's not empty
         QByteArray TokensResponse;
+        //! Response to request for HTML version of a page
+        QByteArray ParseResponse = "<api><error code=\"nosuchrevid\" info=\"test\"/></api>";
         //! All requests fail with HTTP error
         bool ServerError = false;
         //! Diff is not available, this happens when the text of a revision is hidden
@@ -1072,6 +1076,8 @@ class TestWiki
                 QString error = this->getSessionError(parameters);
                 return error.isEmpty() ? "<api><watch title=\"Test\" watched=\"\"/></api>" : getError(error);
             }
+            if (parameters["action"] == "parse")
+                return this->ParseResponse;
             if (parameters["list"] == "recentchanges")
                 return this->RecentChanges;
             if (parameters["meta"] == "tokens")
@@ -1973,6 +1979,27 @@ class TestEdit : public Huggle::WikiEdit
         {
             return this->finalizePostProcessing();
         }
+
+        //! Returns false if processing didn't finish in time
+        bool WaitForPostProcess()
+        {
+            Huggle::QueryPool::HugglePool->PreProcessEdit(this);
+            this->PostProcess();
+            // This is what main window and the processor thread do
+            bool finished = false;
+            for (int i = 0; i < 200 && !finished; i++)
+            {
+                QTest::qWait(20);
+                finished = this->Finalize();
+                foreach (Huggle::WikiEdit *pending, Huggle::WikiEdit_ProcessorThread::PendingEdits)
+                {
+                    Huggle::WikiEdit_ProcessorThread().Process(pending);
+                    pending->UnregisterConsumer(HUGGLECONSUMER_PROCESSOR);
+                }
+                Huggle::WikiEdit_ProcessorThread::PendingEdits.clear();
+            }
+            return finished;
+        }
 };
 
 static int postprocessed_edits;
@@ -2004,26 +2031,55 @@ void HuggleTest::testCasePostProcessFailure()
     edit->RevID = 2;
     postprocessed_edits = 0;
     edit->PostprocessCallback = countPostProcessedEdit;
-    Huggle::QueryPool::HugglePool->PreProcessEdit(edit);
-    edit->PostProcess();
-    // This is what main window and the processor thread do
-    bool finished = false;
-    for (int i = 0; i < 200 && !finished; i++)
-    {
-        QTest::qWait(20);
-        finished = test_edit->Finalize();
-        foreach (Huggle::WikiEdit *pending, Huggle::WikiEdit_ProcessorThread::PendingEdits)
-        {
-            Huggle::WikiEdit_ProcessorThread().Process(pending);
-            pending->UnregisterConsumer(HUGGLECONSUMER_PROCESSOR);
-        }
-        Huggle::WikiEdit_ProcessorThread::PendingEdits.clear();
-    }
-    QVERIFY(finished);
+    QVERIFY(test_edit->WaitForPostProcess());
     // Everything that waits for the edit must know that it's finished, even if it can't be used
     QVERIFY(edit->IsProcessed());
     QCOMPARE(postprocessed_edits, 1);
     QCOMPARE(edit->IsValid, available);
+}
+
+void HuggleTest::testCaseNewPage_data()
+{
+    QTest::addColumn<int>("revision");
+    QTest::addColumn<QByteArray>("response");
+    QTest::addColumn<QString>("html");
+    const QByteArray response = "<api><parse title=\"Test\"><text>&lt;p&gt;text&lt;/p&gt;</text></parse></api>";
+    QTest::newRow("revision") << 1 << response << "<p>text</p>";
+    // Not every feed provides it
+    QTest::newRow("unknown revision") << WIKI_UNKNOWN_REVID << response << "<p>text</p>";
+    QTest::newRow("error") << 1 << QByteArray("<api><error code=\"nosuchrevid\" info=\"test\"/></api>") << "";
+    QTest::newRow("no text") << 1 << QByteArray("<api><parse title=\"Test\"/></api>") << "";
+}
+
+void HuggleTest::testCaseNewPage()
+{
+    QFETCH(int, revision);
+    QFETCH(QByteArray, response);
+    QFETCH(QString, html);
+    const QString source = "<script>alert(1)</script> http://example.org";
+    TestWiki wiki;
+    wiki.Revisions << TestWiki::Revision { "Vandal", source };
+    wiki.ParseResponse = response;
+    QList<QHash<QString, QString>> requests;
+    wiki.OnRequest = [&](const QHash<QString, QString> &parameters)
+    {
+        if (parameters["action"] == "parse")
+            requests << parameters;
+    };
+    TestEdit *test_edit = new TestEdit();
+    Huggle::Collectable_SmartPtr<Huggle::WikiEdit> edit = test_edit;
+    edit->NewPage = true;
+    edit->Page = new Huggle::WikiPage("Test", wiki.Site);
+    edit->User = new Huggle::WikiUser("Vandal", wiki.Site);
+    edit->RevID = revision;
+    QVERIFY(test_edit->WaitForPostProcess());
+    QVERIFY(edit->IsProcessed());
+    QCOMPARE(requests.count(), 1);
+    QCOMPARE(requests[0]["oldid"], revision == WIKI_UNKNOWN_REVID ? QString() : QString::number(revision));
+    QCOMPARE(requests[0]["page"], revision == WIKI_UNKNOWN_REVID ? QString("Test") : QString());
+    // Source code must never get to the HTML version, that one is displayed as it is
+    QCOMPARE(edit->PageHtml, html);
+    QCOMPARE(edit->Page->Contents, source);
 }
 
 void HuggleTest::testCaseScriptFiles()

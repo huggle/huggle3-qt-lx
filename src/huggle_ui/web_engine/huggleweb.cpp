@@ -11,6 +11,7 @@
 #include "huggleweb.hpp"
 #include "hugglewebpage.hpp"
 #include "ui_huggleweb.h"
+#include <QWebEngineSettings>
 
 using namespace Huggle;
 
@@ -36,6 +37,7 @@ void HuggleWeb::DisplayPage(const QString &url)
 {
     this->ui->webView->history()->clear();
     this->source.clear();
+    this->ui->webView->settings()->setAttribute(QWebEngineSettings::JavascriptEnabled, true);
     this->ui->webView->load(url);
 }
 
@@ -43,6 +45,8 @@ void HuggleWeb::RenderHtml(const QString &html)
 {
     this->ui->webView->history()->clear();
     this->source = html;
+    // Nothing what we render needs scripts, so don't let them run in case that there is some in a text from a wiki
+    this->ui->webView->settings()->setAttribute(QWebEngineSettings::JavascriptEnabled, false);
     this->ui->webView->setHtml(html);
 }
 

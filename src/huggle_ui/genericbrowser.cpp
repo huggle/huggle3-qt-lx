@@ -18,6 +18,7 @@
 #include <huggle_core/wikisite.hpp>
 #include <huggle_core/wikiedit.hpp>
 #include <huggle_core/resources.hpp>
+#include <QUrl>
 
 using namespace Huggle;
 
@@ -119,7 +120,7 @@ void GenericBrowser::DisplayDiff(WikiEdit *edit)
         throw new Huggle::NullPointerException("WikiEdit *edit", BOOST_CURRENT_FUNCTION);
     if (edit->Page == nullptr)
         throw new Huggle::NullPointerException("*edit->Page", BOOST_CURRENT_FUNCTION);
-    if (edit->NewPage && !edit->Page->Contents.size())
+    if (edit->NewPage && edit->PageHtml.isEmpty() && edit->Page->Contents.isEmpty())
     {
         this->RenderHtml(_l("browser-load"));
         this->DisplayPreFormattedPage(edit->Page);
@@ -192,7 +193,18 @@ void GenericBrowser::DisplayNewPageEdit(WikiEdit *edit)
         HTML += "<p><font size=20px>" + Generic::HtmlEncode(edit->Page->PageName) + "</font></p>";
     }
     QString Summary = GenerateEditSumm(edit);
-    HTML += Summary + Extras(edit) + "<br>" + edit->Page->Contents + Resources::HtmlFooter;
+    HTML += Summary + Extras(edit) + "<br>";
+    if (!edit->PageHtml.isEmpty())
+    {
+        // Links in the page are relative
+        HTML += "<base href=\"" + Configuration::GetProjectScriptURL(edit->GetSite()) + "index.php?title=" +
+                QUrl::toPercentEncoding(edit->Page->PageName) + "\">" + edit->PageHtml;
+    } else
+    {
+        // This is a source code written by anybody, so it must never be used as HTML
+        HTML += "<pre style=\"white-space: pre-wrap\">" + edit->Page->Contents.toHtmlEscaped() + "</pre>";
+    }
+    HTML += Resources::HtmlFooter;
     this->RenderHtml(HTML);
 }
 

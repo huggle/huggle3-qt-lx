@@ -10,6 +10,7 @@
 
 #include "huggleweb.hpp"
 #include <QDesktopServices>
+#include <QWebSettings>
 #include "ui_huggleweb.h"
 
 using namespace Huggle;
@@ -26,6 +27,7 @@ HuggleWeb::~HuggleWeb()
 
 void HuggleWeb::DisplayPage(const QString &url)
 {
+    this->ui->webView->settings()->setAttribute(QWebSettings::JavascriptEnabled, true);
     this->ui->webView->load(url);
     this->ui->webView->page()->setLinkDelegationPolicy(QWebPage::DelegateAllLinks);
     connect(this->ui->webView, &QWebView::linkClicked, this, &HuggleWeb::Click);
@@ -33,6 +35,8 @@ void HuggleWeb::DisplayPage(const QString &url)
 
 void HuggleWeb::RenderHtml(const QString &html)
 {
+    // Nothing what we render needs scripts, so don't let them run in case that there is some in a text from a wiki
+    this->ui->webView->settings()->setAttribute(QWebSettings::JavascriptEnabled, false);
     this->ui->webView->setContent(html.toUtf8());
 }
 

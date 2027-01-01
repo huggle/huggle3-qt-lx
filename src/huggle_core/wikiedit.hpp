@@ -146,6 +146,9 @@ namespace Huggle
             //! Text of diff, usually formatted in html style returned by mediawiki
             QString DiffText;
             bool DiffText_IsSplit = false;
+            //! Page formatted to HTML by the wiki, only for new pages. Unlike the contents of page this is safe to display.
+            //! It's empty if the wiki didn't provide it
+            QString PageHtml;
             //! Base time of last revision of talk page which is needed to check if someone changed the talk
             //! page meanwhile before we change it
             QString TPRevBaseTime;
@@ -195,6 +198,8 @@ namespace Huggle
             Collectable_SmartPtr<ApiQuery> qDifference;
             Collectable_SmartPtr<ApiQuery> qFounder;
             Collectable_SmartPtr<ApiQuery> qText;
+            //! Query that gets the HTML version of a new page
+            Collectable_SmartPtr<ApiQuery> qHtml;
             Collectable_SmartPtr<ApiQuery> qCategoriesAndWatched;
             //! Size of change of edit
             long diffSize;
